@@ -8,6 +8,13 @@ services:
       - postgres-volume:/var/lib/postgresql/data
     ports:
       - "5432:5432"
+    # Healthy once the server answers on TCP, so `docker compose up --wait` waits for it. Not on the socket:
+    # the server of the first start's initialization has no TCP
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     networks:
       - net
 

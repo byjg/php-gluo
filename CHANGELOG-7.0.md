@@ -241,6 +241,11 @@
 - `http://localhost:8080/docs` redirected to `http://localhost/docs/`, without the port: nginx
   in the container listens on 80 and does not know the published 8080. The redirect is now
   relative (`absolute_redirect off`), to `/docs/` on the same host and port.
+- `docker compose up --wait` returned before MySQL or PostgreSQL accepted connections: the
+  `gluo-database` service had no healthcheck. Tests run right after it failed with
+  `MySQL server has gone away`, most often on the first start, while the image initializes the
+  database. The service now has one (`mysqladmin ping` / `pg_isready`, over TCP). A project created
+  from an earlier template can add the same `healthcheck` to its `docker-compose.database.yml`.
 
 ## Requirements
 

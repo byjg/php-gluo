@@ -8,6 +8,13 @@ services:
       - mysql-volume:/var/lib/mysql
     ports:
       - "3306:3306"
+    # Healthy once the server answers on TCP, so `docker compose up --wait` waits for it. Not on the socket:
+    # the server of the first start's initialization has no TCP. A ping needs no password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
     networks:
       - net
 
