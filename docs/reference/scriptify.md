@@ -31,18 +31,18 @@ This gives you immediate access to test your code with preloaded helpers:
 
 ```php title="Interactive Session Example"
 # Use preloaded database executor
-php> qq("SELECT * FROM sample LIMIT 3")
+php> qq("SELECT * FROM project LIMIT 3")
 array(3) { ... }
 
 # Access your models and services
-php> use RestReferenceArchitecture\Model\Sample;
-php> $sample = new Sample();
-php> $sample->setName("Test");
-php> $sample->getName()
+php> use RestReferenceArchitecture\Model\Project;
+php> $project = new Project();
+php> $project->setName("Test");
+php> $project->getName()
 'Test'
 
 # Use helper functions
-php> dump($sample)
+php> dump($project)
 ```
 
 ### Run a PHP Method
@@ -129,18 +129,18 @@ php> foreach ($iterator as $row) { dump($row); }
 #### Debugging a Service Method
 
 ```php title="Testing Services Interactively"
-php> use RestReferenceArchitecture\Service\SampleService;
+php> use RestReferenceArchitecture\Service\ProjectService;
 php> use ByJG\Config\Config;
-php> $service = Config::get(SampleService::class);
-php> $service->someMethod("test");
+php> $service = Config::get(ProjectService::class);
+php> $service->list(0, 10);
 ```
 
 #### Testing Database Queries
 
 ```php title="Query Testing"
-php> use RestReferenceArchitecture\Repository\SampleRepository;
+php> use RestReferenceArchitecture\Repository\ProjectRepository;
 php> use ByJG\Config\Config;
-php> $repo = Config::get(SampleRepository::class);
+php> $repo = Config::get(ProjectRepository::class);
 php> $results = $repo->list();
 php> print_r($results);
 ```
@@ -419,7 +419,7 @@ This file is executed before the terminal starts, allowing you to:
 
 ## Requirements
 
-- PHP 8.3 or higher
+- PHP 8.3 to 8.6
 - `readline` extension (for interactive terminal)
 - Root access (for installing system services)
 
@@ -434,9 +434,9 @@ php -m | grep readline
 
 For more detailed information, see the official Scriptify documentation:
 
-- [Scriptify GitHub Repository](https://github.com/byjg/php-scriptify)
-- [Interactive Terminal Details](https://github.com/byjg/php-scriptify/blob/master/docs/terminal.md)
-- [Script Execution Guide](https://github.com/byjg/php-scriptify/blob/master/docs/script.md)
-- [Service Installation](https://github.com/byjg/php-scriptify/blob/master/docs/install.md)
-- [REST Endpoints](https://github.com/byjg/php-scriptify/blob/master/docs/endpoint.md)
-- [Environment Variables](https://github.com/byjg/php-scriptify/blob/master/docs/environment.md)
+- [Scriptify documentation](https://opensource.byjg.com/docs/php/scriptify/)
+- [Interactive Terminal Details](https://opensource.byjg.com/docs/php/scriptify/terminal)
+- [Script Execution Guide](https://opensource.byjg.com/docs/php/scriptify/script)
+- [Service Installation](https://opensource.byjg.com/docs/php/scriptify/install)
+- [REST Endpoints](https://opensource.byjg.com/docs/php/scriptify/endpoint)
+- [Environment Variables](https://opensource.byjg.com/docs/php/scriptify/environment)

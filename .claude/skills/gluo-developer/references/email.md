@@ -2,7 +2,8 @@
 
 Email sending is abstracted behind `MailWrapperInterface`. The active provider is selected
 by a connection URI in the environment config — no code changes when switching providers.
-The test environment uses `FakeSenderWrapper` (no-op) automatically.
+The test environment uses `FakeSenderWrapper` automatically: it sends nothing and keeps every
+envelope, so a test can check what would have been sent.
 
 ---
 
@@ -17,7 +18,7 @@ $mailer   = Config::get(MailWrapperInterface::class);
 $envelope = Config::get('MAIL_ENVELOPE', [
     'user@example.com',            // To address
     'Welcome to the platform',     // Subject
-    'welcome.html',                // Template file (under templates/emails/)
+    'welcome',                     // Template file (templates/emails/welcome.html)
     ['name' => 'Jane', 'link' => 'https://example.com/activate/xxx'],
 ]);
 
@@ -74,8 +75,8 @@ Templates live in `templates/emails/` and use **Jinja2 syntax**:
 <p>Click <a href="{{ link }}">here</a> to activate your account.</p>
 ```
 
-Add new templates by creating a `.html` file in that directory. The factory strips the
-`.html` extension — pass just `'welcome'` as the template name.
+Add new templates by creating a `.html` file in that directory. The loader adds the
+`.html` extension when it is missing — pass `'welcome'` as the template name.
 
 ---
 
@@ -112,36 +113,51 @@ is already wired to `FakeSenderWrapper` — no extra setup needed for tests.
 
 ```php
 // config/dev/06-external.php
+use ByJG\Config\Config;
 use ByJG\Mail\MailerFactory;
+use ByJG\Mail\Wrapper\FakeSenderWrapper;
+use ByJG\Mail\Wrapper\MailgunApiWrapper;
 use ByJG\Mail\Wrapper\MailWrapperInterface;
 use ByJG\Mail\Wrapper\PHPMailerWrapper;
-use ByJG\Mail\Wrapper\MailgunApiWrapper;
-use ByJG\Mail\Wrapper\FakeSenderWrapper;
-use ByJG\Util\JinjaPhp\Loader\FileSystemLoader;
-use ByJG\Mail\Envelope;
 
 return [
-    MailWrapperInterface::class => DI::bind(MailWrapperInterface::class)
-        ->withFactoryMethod('create', [Param::get('EMAIL_CONNECTION')])  // or custom factory
-        ->toSingleton(),
+    MailWrapperInterface::class => function () {
+        MailerFactory::registerMailer(MailgunApiWrapper::class);
+        MailerFactory::registerMailer(FakeSenderWrapper::class);
+        MailerFactory::registerMailer(PHPMailerWrapper::class);
+
+        return MailerFactory::create(Config::get('EMAIL_CONNECTION'));
+    },
 ];
 ```
 
-The actual factory function in the project registers the wrappers and calls
-`MailerFactory::create($connectionString)` — the scheme in the URI selects the wrapper
-(`tls://` → `PHPMailerWrapper`, `mailgun://` → `MailgunApiWrapper`, `fakesender://` →
-`FakeSenderWrapper`).
+`MailerFactory::create($connectionString)` picks the wrapper by the URI scheme among the
+**registered** ones; a scheme with no registered wrapper throws
+`ProtocolNotRegisteredException`. The starter registers `MailgunApiWrapper` (`mailgun://`),
+`FakeSenderWrapper` (`fakesender://`) and `PHPMailerWrapper` (`smtp://`, `tls://`, `ssl://`: the
+scheme the dev, staging and prod `credentials.env` ship with). For `ses://` add
+`MailerFactory::registerMailer(AmazonSesWrapper::class);`, for `sendmail://` `SendMailWrapper`
+(both in `ByJG\Mail\Wrapper`).
 
 ---
 
 ## Testing emails
 
-In the test environment `EMAIL_CONNECTION=fakesender://nothing` means every `send()` call
-succeeds immediately without touching a mail server. No extra test setup needed.
+In the test environment `EMAIL_CONNECTION=fakesender://nothing` means `send()` never touches a
+mail server. Like the other wrappers, `FakeSenderWrapper` validates the envelope first: no recipient
+or no sender throws `InvalidEMailException`. A valid envelope is kept and `send()` succeeds.
 
 ```php
+use ByJG\Mail\Wrapper\FakeSenderWrapper;
+
 class WelcomeTest extends BaseApiTestCase
 {
+    protected function setUp(): void
+    {
+        parent::setUp();
+        FakeSenderWrapper::clear();
+    }
+
     public function testWelcomeEmailIsSent(): void
     {
         // Trigger the endpoint that sends a welcome email
@@ -152,37 +168,18 @@ class WelcomeTest extends BaseApiTestCase
                 ->expectStatus(200)
         );
 
-        // The mailer ran with FakeSenderWrapper — assert on the response, not the email
-        $result = json_decode($body->getBody()->getContents(), true);
-        $this->assertNotEmpty($result['id']);
+        // FakeSenderWrapper keeps every envelope it was given
+        $sent = FakeSenderWrapper::getSent();
+        $this->assertCount(1, $sent);
+        $this->assertEquals(['jane@example.com'], $sent[0]->getTo());
+        $this->assertStringContainsString('Welcome', $sent[0]->getBody());
     }
 }
 ```
 
-If you need to assert the email content itself, `FakeSenderWrapper` does not capture
-envelopes (its `send()` just returns success) — subclass it in your test:
-
-```php
-use ByJG\Mail\Envelope;
-use ByJG\Mail\SendResult;
-use ByJG\Mail\Wrapper\FakeSenderWrapper;
-
-class CapturingSenderWrapper extends FakeSenderWrapper
-{
-    public ?Envelope $lastEnvelope = null;
-
-    public function send(Envelope $envelope): SendResult
-    {
-        $this->lastEnvelope = $envelope;
-        return parent::send($envelope);
-    }
-}
-
-$fake = new CapturingSenderWrapper();
-// Bind it manually for the test and call the code under test...
-$this->assertStringContainsString('Jane', $fake->lastEnvelope->getBody());
-$this->assertEquals('jane@example.com', $fake->lastEnvelope->getTo()[0]);
-```
+The envelopes are kept in a static list for the whole PHP process, so clear it before each
+test: `FakeSenderWrapper::clear()` in `setUp()`. `getSent()` returns the `Envelope` objects in
+the order they were sent.
 
 ---
 
@@ -197,3 +194,4 @@ $this->assertEquals('jane@example.com', $fake->lastEnvelope->getTo()[0]);
 | Embed an image | `$envelope->addEmbedImage($cid, $path, $mime)` — reference as `cid:$cid` in body |
 | Switch provider | Change `EMAIL_CONNECTION` URI in `credentials.env` |
 | Disable in tests | `EMAIL_CONNECTION=fakesender://nothing` (already set in test config) |
+| Check sent mail in tests | `FakeSenderWrapper::getSent()` (clear with `FakeSenderWrapper::clear()`) |

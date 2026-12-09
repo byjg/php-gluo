@@ -27,8 +27,8 @@ sequenceDiagram
     Config-->>app.php: DI container ready
     app.php->>CompiledRouteList: Load generated/routes.php
     CompiledRouteList-->>app.php: Route table
-    app.php->>Middleware: CorsMiddleware
-    Middleware->>Middleware: JwtMiddleware (parse token)
+    app.php->>Middleware: JwtMiddleware (parse token)
+    Middleware->>Middleware: CorsMiddleware
     Middleware->>Controller: Route matched → dispatch
     Controller->>Controller: #[RequireAuthenticated] check
     Controller->>Controller: #[RequireRole] check
@@ -36,7 +36,7 @@ sequenceDiagram
     Controller->>Service: Business logic call
     Service-->>Controller: Result model
     Controller->>Response: HttpResponse::write(model)
-    Response->>Response: JsonCleanOutputProcessor serializes
+    Response->>Response: JsonOutputProcessor serializes
     Response-->>Client: HTTP JSON Response
 ```
 
@@ -61,10 +61,10 @@ The web server (nginx/Apache/built-in) directs all requests to `public/app.php`.
 
 ### 4. Middleware Stack
 
-Before the controller is called, two middleware layers run in order:
+Before the controller is called, two middleware layers run in the order `config/dev/03-api.php` adds them:
 
-- **CorsMiddleware** – Adds `Access-Control-*` response headers based on the `CORS_SERVERS` config value.
-- **JwtMiddleware** – Extracts and decodes the `Authorization: Bearer <token>` header. A valid token populates the request context with `userid`, `name`, and `role` claims. An absent or invalid token does **not** immediately reject the request here; rejection happens in attribute processing.
+- **JwtMiddleware** – Extracts and decodes the `Authorization: Bearer <token>` header. A valid token populates the request attribute `jwt.data` with the `userid`, `name`, and `role` claims. An absent or invalid token does **not** immediately reject the request here; rejection happens in attribute processing.
+- **CorsMiddleware** – Adds `Access-Control-*` response headers based on the `CORS_SERVER_LIST` config value (split from `CORS_SERVERS` in `credentials.env`).
 
 ### 5. Attribute Processing (inside the controller method)
 
@@ -80,10 +80,13 @@ The matched controller method runs with `HttpRequest` and `HttpResponse` injecte
 
 ### 7. Response Serialization
 
-`HttpResponse::write($model)` hands the return value to `JsonCleanOutputProcessor`, which:
+`HttpResponse::write($model)` hands the return value to the route's output processor. A route
+whose response declares `application/json` gets `JsonOutputProcessor`; a route whose response
+declares no content gets the default, `JsonCleanOutputProcessor` (see `getOpenApiRouteList()`).
+The processor:
 
 - Converts model objects to arrays using getter reflection.
-- Strips `null` values (the "clean" part).
+- Keeps `null` values (`JsonOutputProcessor`) or strips them (`JsonCleanOutputProcessor`, the "clean" part).
 - Encodes the result as JSON and writes it to the PSR-7 response body.
 
 The HTTP status code defaults to `200`. Unhandled exceptions are caught by the framework's error handler, which maps known exception classes (e.g., `Error404Exception`) to the appropriate HTTP status codes.

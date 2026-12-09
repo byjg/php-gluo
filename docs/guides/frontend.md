@@ -31,7 +31,7 @@ frontend/
         ├── dashboard/Dashboard.jsx
         ├── dashboard/Profile.jsx     # GET/PUT /profile
         └── examples/                 # gated by install_examples
-            ├── ProjectsList.jsx      ProjectDetail.jsx   NotesWidget.jsx
+            ├── ProjectsList.jsx      ProjectDetail.jsx   TaskNotes.jsx
 ```
 
 ## Local development

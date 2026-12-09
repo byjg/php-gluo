@@ -1,9 +1,36 @@
 # Changelog - Version 7.0
 
-> **Status: in development.** This document tracks changes landing on the `7.0` branch.
-> Nothing here is released yet, and the contents may still change.
-
 ## Breaking Changes
+
+- **The starter is `byjg/gluo`, and its framework code is the `byjg/gluo-core` package.** It was
+  `byjg/rest-reference-architecture`, with the attributes, `BaseRepository`, `BaseService`, the `Oa*`
+  traits, `JwtContext`, `OpenApiContext`, `FakeApiRequester`, `builder/BaseScripts.php` and the codegen
+  templates in the project. They now come from gluo-core, under `ByJG\Gluo\*`
+  (`ByJG\Gluo\Attribute\RequireAuthenticated`, `ByJG\Gluo\Repository\BaseRepository`,
+  `ByJG\Gluo\Util\JwtContext`, ...), and `LoginController`, `User`, `UserProperties`,
+  `config/ConfigBootstrap.php`, `builder/Scripts.php` and `tests/Controller/BaseApiTestCase.php` extend
+  its base classes. A project created from 6.x requires `byjg/gluo-core`, deletes its own copies and
+  changes the `use` statements. See gluo-core's changelog.
+
+- **`src/Rest/` is `src/Controller/`**, and the classes end in `Controller` (`Login` is
+  `LoginController`, `Sample` is `SampleController`); the tests are in `tests/Controller/`.
+
+- byjg/restserver 7.0 renames the request accessors: `$request->param()` is `$request->attribute()`
+  (path parameters and the JWT data) and `$request->get()` is `$request->query()`.
+
+- `config/dev/01-infrastructure.php` builds the driver with `Factory::getDbInstance()`.
+  `getDbRelationalInstance()` is removed from byjg/anydataset-db 7.0, and since the configuration names
+  the method as a string, a project fails only when the container builds the driver. Make the same
+  change in the project.
+
+- The enums of the 7.0 libraries have PascalCase cases: `Relation::Equal`, not `Relation::EQUAL`
+  (byjg/anydataset), and the same for the other enums a project uses.
+
+- **Passwords are hashed with bcrypt.** `User` uses `PasswordBcryptMapper`, and the `password` column
+  is `VARCHAR(255)` (it was `char(40)`, a SHA-1 hash). A SHA-1 hash of an older database still logs in
+  and is replaced with a bcrypt hash at login, so a project widens its `password` column with a
+  migration before it updates. `UsersRepository` checks the password rules itself, not only
+  `UsersService`.
 
 - `config/dev/03-api.php` builds the OpenAPI `Schema` with `Schema::fromFile()`. It used
   `Schema::getInstance()`, which byjg/swagger-test 7.0 removes (deprecated since 6.0): a project
@@ -17,14 +44,16 @@
       ->toSingleton(),
   ```
 
-  `fromFile()` exists since swagger-test 6.0, so the change can be made before updating.
+  `fromFile()` exists since swagger-test 6.0, so the change can be made before updating. The
+  template now passes `generated/openapi.php` instead (see "The routes and the spec are compiled
+  into `generated/`" below).
 
 - byjg/swagger-test 7.0 also removes `assertRequest()` (deprecated since 6.0), the former name of
   `sendRequest()`. The template's tests already use `sendRequest()`; a project's own test that calls
   `$this->assertRequest($request)` must call `$this->sendRequest($request)`.
 
 - **`PUT` takes the key from the path:** `PUT /project/{id}`, `PUT /task/{id}` and `PUT /note/{id}`,
-  like `GET` and `DELETE`. Before, it was `PUT /project` with the key in the body. The body is the
+  like `GET` (and `DELETE /note/{id}`). Before, it was `PUT /project` with the key in the body. The body is the
   same as the `POST`'s, the writable fields only; a key in the body is refused with 400. A client
   of the API, and a project's own controllers generated before this change, have to move. See
   gluo-core's changelog for the controller change, and use
@@ -44,7 +73,8 @@
   `openapi.json`. `config/dev/03-api.php` binds `RouteListInterface` to `CompiledRouteList` and `Schema` to
   `generated/openapi.php`. OPcache keeps them in memory, so a request no longer parses `openapi.json` (~390 us for
   the routes, ~160 us for the validation) nor builds the dispatcher. The route cache (`OpenApiRouteList::withCache()`)
-  is gone; how the routes are compiled (the output processors) is in `builder/Scripts.php`, `getOpenApiRouteList()`.
+  is gone; how the routes are compiled (the output processors) is gluo-core's `BaseScripts::getOpenApiRouteList()`,
+  which `builder/Scripts.php` can override.
   The Docker image copies `generated/`.
 - **The container is cached as PHP files.** `config/ConfigBootstrap.php` caches `staging` and `prod` with
   byjg/cache-engine's `PhpFileCacheEngine` (system temp dir, files `0600`) instead of `FileSystemCacheEngine`:
@@ -141,15 +171,15 @@
 
 - **The config cache is set in `config/ConfigBootstrap.php`.** `byjg/gluo-core` no longer
   caches the resolved container for staging and prod; the template now does it in
-  `configureDefinition()`, with the same `FileSystemCacheEngine` as before, so the behaviour
-  doesn't change. Change it there if your deploy needs another cache (see
+  `configureDefinition()`, with `PhpFileCacheEngine` (see "The container is cached as PHP files"
+  above). Change it there if your deploy needs another cache (see
   [Environment-Specific Caching](docs/guides/configuration.md#5-environment-specific-caching)).
 - **`composer create-project` no longer copies `docs/` into the new project.** The copy
   was frozen at creation time while `byjg/gluo-core` keeps updating through
   `composer update`, so it drifted out of date. The project now gets a short
   `README.md` with a quick start, the common commands and links to the online
-  documentation at https://opensource.byjg.com/docs/php/gluo/. The `.claude/` skills
-  are still copied.
+  documentation at https://opensource.byjg.com/docs/php/gluo/. The `.claude/skills/` are
+  not copied either: see the `gluo-developer` entry above.
 - **The test namespace is `Tests\`, not `Test\`.** `composer.json` maps `Tests\` to `tests/`,
   the classes under `tests/` and the documentation follow, and `byjg/gluo-core` generates new
   tests in `Tests\Controller`. A project created from an earlier template keeps working as it
@@ -175,6 +205,22 @@
   of `Note::get($id)` followed by a null check, in `GET`, `PUT` and `DELETE`. A missing record is a 404
   named after the model in both patterns: `"Note not found"`, `"Project not found"` (it was
   `"Id not found"` in the Repository pattern). See [Traits](docs/reference/traits.md#activerecord-trait).
+
+- **The examples are `Project`, `Task` and `Note`, and the starter can be full-stack.** They replace
+  `Dummy`, `DummyHex` and `DummyActiveRecord`: `Project` (Repository, int key), `Task` (Repository,
+  UUID key) and `Note` (ActiveRecord, with a binary foreign key to `task`, a database virtual column, a
+  computed field and soft delete). `ProfileController` (`GET`/`PUT /profile`, with a `language`
+  property in `users_property`) is new. The installer asks *Install Frontend*: an optional React 19 +
+  Vite 6 + Tailwind 4 app in `frontend/` (login, password reset, dashboard, profile), served on :7080.
+  See [Frontend](docs/guides/frontend.md).
+- **Controllers get their dependencies through the constructor.** The `Server` binding in
+  `config/dev/03-api.php` calls `withContainer(Param::container())`, and the new
+  `config/dev/07-controllers.php` autowires the controller namespace with `Autowire::rule()`, so a
+  controller declares its services in the constructor instead of calling `Config::get()` in each
+  method. A project's existing controllers keep working.
+- **The API reference at `/docs/` is Scalar** instead of Swagger UI, with a byjg/webrequest PHP sample
+  for each operation.
+- MySQL projects and the CI use the `mysql:8.4` image (8.0 reached its end of life).
 
 ## Bug Fixes
 
@@ -246,6 +292,12 @@
   `MySQL server has gone away`, most often on the first start, while the image initializes the
   database. The service now has one (`mysqladmin ping` / `pg_isready`, over TCP). A project created
   from an earlier template can add the same `healthcheck` to its `docker-compose.database.yml`.
+- The mailer in `config/dev/06-external.php` (also used by staging and prod) registered only the
+  Mailgun and FakeSender wrappers, while the `credentials.env` of those environments set
+  `EMAIL_CONNECTION=smtp://...`: sending an email (e.g. a password reset) threw
+  `ProtocolNotRegisteredException`. `PHPMailerWrapper` (`smtp://`, `tls://`, `ssl://`) is now
+  registered too. A project created from an earlier template can add
+  `MailerFactory::registerMailer(PHPMailerWrapper::class);` to the same binding.
 
 ## Requirements
 
@@ -260,9 +312,6 @@
 
 - `byjg/gluo-core` is now `^7.0`.
 - `byjg/scriptify` is now `^7.0`.
-
-While 7.0 is unreleased these resolve to `7.0.x-dev` from each component's
-`7.0` branch, via `minimum-stability: dev` with `prefer-stable: true`.
 
 ## Toolchain
 

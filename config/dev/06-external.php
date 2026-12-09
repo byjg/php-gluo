@@ -7,6 +7,7 @@ use ByJG\Mail\MailerFactory;
 use ByJG\Mail\Wrapper\FakeSenderWrapper;
 use ByJG\Mail\Wrapper\MailgunApiWrapper;
 use ByJG\Mail\Wrapper\MailWrapperInterface;
+use ByJG\Mail\Wrapper\PHPMailerWrapper;
 
 return [
 
@@ -15,6 +16,7 @@ return [
         $apiKey = Config::get('EMAIL_CONNECTION');
         MailerFactory::registerMailer(MailgunApiWrapper::class);
         MailerFactory::registerMailer(FakeSenderWrapper::class);
+        MailerFactory::registerMailer(PHPMailerWrapper::class);
 
         return MailerFactory::create($apiKey);
     },

@@ -18,7 +18,7 @@ return [
     // `php gluo openapi` writes public/docs/openapi.json from the controller attributes, and compiles it into
     // generated/: the routes (routes.php) and the spec as a PHP array (openapi.php). OPcache keeps them in memory,
     // so a request does not read openapi.json. How the routes are compiled (the output processors) is in
-    // builder/Scripts.php (getOpenApiRouteList()).
+    // gluo-core's BaseScripts::getOpenApiRouteList(), which builder/Scripts.php can override.
     RouteListInterface::class => DI::bind(CompiledRouteList::class)
         ->withConstructorArgs([
             __DIR__ . '/../../generated/routes.php'

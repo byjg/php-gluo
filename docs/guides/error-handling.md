@@ -28,7 +28,7 @@ The reference architecture uses the ByJG RestServer exception system to automati
 ```
 Throwable
 └── Exception
-    └── Error*Exception (ByJG\RestServer\Exception)
+    └── HttpResponseException (ByJG\RestServer\Exception)
         ├── Error400Exception (Bad Request)
         ├── Error401Exception (Unauthorized)
         ├── Error403Exception (Forbidden)
@@ -401,7 +401,7 @@ class ValidationException extends Error422Exception
 #### Usage
 
 ```php
-public function create(array $payload)
+public function create(array $payload): mixed
 {
     $errors = [];
 
@@ -472,7 +472,7 @@ Add business rule validation in services:
 ```php
 class ProductService extends BaseService
 {
-    public function create(array $payload)
+    public function create(array $payload): mixed
     {
         // Schema validation already passed (via ValidateRequest)
         // Now apply business rules
@@ -685,7 +685,7 @@ throw new Error400Exception('Not enough stock');
 #[ValidateRequest]
 
 // Layer 2: Service validation (business rules)
-public function create(array $payload) {
+public function create(array $payload): mixed {
     $this->validateBusinessRules($payload);
     return parent::create($payload);
 }

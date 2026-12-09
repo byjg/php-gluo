@@ -111,6 +111,7 @@ Both `create()` and `update()` rely on the mapper metadata, so composite keys an
 
 namespace RestReferenceArchitecture\Service;
 
+use ByJG\Gluo\Service\BaseService;
 use RestReferenceArchitecture\Repository\ProductRepository;
 
 class ProductService extends BaseService
@@ -603,7 +604,7 @@ return [
 ```php
 class UserService extends BaseService
 {
-    public function create(array $payload)
+    public function create(array $payload): mixed
     {
         $this->validateEmail($payload['email'] ?? '');
         $this->validateUniqueEmail($payload['email']);

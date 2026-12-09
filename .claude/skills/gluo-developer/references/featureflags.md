@@ -190,34 +190,32 @@ class StripeGateway implements FeatureFlagHandlerInterface
 }
 ```
 
-Register everything in DI — mix `withMethodCall('addClass', [...])` and
-`withMethodCall('add', [...])` on the same dispatcher. Use `Param::get()` (not
-`Config::get()`) when referencing other DI-registered handlers inside the binding:
+A selector needs the handler instance when it is created, so a `Param::get()` placeholder
+cannot be passed to `FeatureFlagSelector::whenFlagIs()` (it is evaluated when the config file
+loads: `TypeError`). Build such a dispatcher in a closure, where `Config::get()` is available:
 
 ```php
-use ByJG\Config\DependencyInjection as DI;
-use ByJG\Config\Param;
+use ByJG\Config\Config;
 use ByJG\FeatureFlag\FeatureFlagDispatcher;
 use ByJG\FeatureFlag\FeatureFlagSelector;
 
-PaymentHandlers::class => DI::bind(FeatureFlagDispatcher::class)
-    ->withConstructorNoArgs()
-    ->withMethodCall('addClass', [PaymentAuditHandlers::class])   // attribute-scanned audit
-    ->withMethodCall('add', [
-        FeatureFlagSelector::whenFlagIs('payment-gateway', 'stripe',
-            Param::get(StripeGateway::class))
+PaymentHandlers::class => function () {
+    $dispatcher = new FeatureFlagDispatcher();
+    $dispatcher->addClass(PaymentAuditHandlers::class);   // attribute-scanned audit
+    $dispatcher->add(
+        FeatureFlagSelector::whenFlagIs('payment-gateway', 'stripe', Config::get(StripeGateway::class))
             ->stopPropagation()
-    ])
-    ->withMethodCall('add', [
-        FeatureFlagSelector::whenFlagIs('payment-gateway', 'paypal',
-            Param::get(PayPalGateway::class))
+    );
+    $dispatcher->add(
+        FeatureFlagSelector::whenFlagIs('payment-gateway', 'paypal', Config::get(PayPalGateway::class))
             ->stopPropagation()
-    ])
-    ->toSingleton(),
+    );
+    return $dispatcher;
+},
 ```
 
-`stopPropagation()` halts the entire chain — once a matching handler stops propagation
-no further selectors run, whether they came from `add()` or `addClass()`.
+`stopPropagation()` only stops the later selectors **of the same flag**: selectors on other
+flags (here the audit handlers, if they use another flag) still run.
 
 When all selectors should run (e.g. audit + active handler), omit `stopPropagation()`
 on the audit selectors and use it only on the mutually exclusive ones.
@@ -226,24 +224,22 @@ on the audit selectors and use it only on the mutually exclusive ones.
 
 ## Multi-condition selectors
 
-`FeatureFlagSelectorSet` requires **all** conditions to match. Register it via DI using
-`Param::get()` for the handler:
+`FeatureFlagSelectorSet` requires **all** conditions to match. Like a selector, it needs the
+handler instance, so register it in a closure:
 
 ```php
-use ByJG\Config\DependencyInjection as DI;
-use ByJG\Config\Param;
+use ByJG\Config\Config;
 use ByJG\FeatureFlag\FeatureFlagDispatcher;
 use ByJG\FeatureFlag\FeatureFlagSelectorSet;
 
-CheckoutHandlers::class => DI::bind(FeatureFlagDispatcher::class)
-    ->withConstructorNoArgs()
-    ->withMethodCall('add', [
-        FeatureFlagSelectorSet::instance(Param::get(EuCheckoutHandler::class))
+CheckoutHandlers::class => function () {
+    return (new FeatureFlagDispatcher())->add(
+        FeatureFlagSelectorSet::instance(Config::get(EuCheckoutHandler::class))
             ->whenFlagIs('payment-gateway', 'stripe')
             ->whenFlagIsSet('gdpr-compliant')
             ->whenFlagIs('region', 'EU')
-    ])
-    ->toSingleton(),
+    );
+},
 ```
 
 ---
@@ -294,6 +290,6 @@ class CheckoutTest extends BaseApiTestCase
 | Reset in tests | `FeatureFlags::clearFlags()` |
 | Selector: presence | `FeatureFlagSelector::whenFlagIsSet('name', $handler)` |
 | Selector: value | `FeatureFlagSelector::whenFlagIs('name', 'value', $handler)` |
-| Stop after match | `->stopPropagation()` |
+| Stop after match (same flag) | `->stopPropagation()` |
 | Multi-condition | `FeatureFlagSelectorSet::instance($h)->whenFlagIs(...)->whenFlagIsSet(...)` |
 | Dispatch count | returns int — number of handlers executed |

@@ -65,7 +65,7 @@ public function postProduct(HttpResponse $response, HttpRequest $request): void
 $xml = ValidateRequest::getPayload();   // XmlDocument
 
 // XPath queries
-$node  = $xml->selectSingleNode("//name");       // first match → XmlNode|null
+$node  = $xml->selectSingleNode("//name");       // first match → XmlNode (XmlUtilException if none)
 $nodes = $xml->selectNodes("//item");            // all matches → DOMNodeList
 
 // Read a node's text content
@@ -76,7 +76,8 @@ $array = $xml->toArray();
 // → ['name' => 'Widget', 'price' => '9.99']
 
 // Validate against an XSD schema
-$errors = $xml->validate('/path/to/schema.xsd'); // null if valid, array of errors if not
+$xml->validate('/path/to/schema.xsd');          // throws XmlUtilException if not valid
+$errors = $xml->validate('/path/to/schema.xsd', throwError: false); // null if valid, else the errors
 
 // Serialize back to a string
 $xmlString = $xml->toString(format: true);       // pretty-printed
@@ -140,8 +141,8 @@ For a list response:
 | `application/xml` | XML |
 | `text/xml` | XML |
 
-Only advertise formats you actually support — the framework throws if a client requests a
-content type not listed in the route's `responses.200.content`.
+Only advertise formats you actually support. On a route that lists several content types, an
+`Accept` with no output processor (YAML, say) is answered `406`.
 
 ---
 

@@ -64,6 +64,9 @@ use ByJG\MicroOrm\DeleteQuery;
 $query = DeleteQuery::getInstance()
     ->table('product')
     ->where('deleted_at < :cutoff', ['cutoff' => '2024-01-01 00:00:00']);
+// product has deleted_at: without unsafe() micro-orm adds "product.deleted_at is null"
+// and this purge matches nothing (see Soft-delete awareness)
+$query->unsafe();
 
 // deleteByQuery() is a public method on Repository
 $this->repository->deleteByQuery($query);
@@ -139,7 +142,7 @@ additional `AND` condition.
 ```php
 $query = Query::getInstance()
     ->table('product', 'p')
-    ->join('category', 'c', 'c.id = p.category_id')
+    ->join('category', 'c.id = p.category_id', 'c')   // table, ON, alias
     ->fields(['p.id', 'p.name', 'c.name as category_name'])
     ->where('p.deleted_at IS NULL')
     ->orderBy(['p.name']);
@@ -147,10 +150,10 @@ $query = Query::getInstance()
 return $this->repository->getByQuery($query);
 ```
 
-## Multi-entity JOIN queries with ORM::getQueryInstance() (Repository pattern)
+## Multi-entity JOIN queries with joinRelated() (Repository pattern)
 
-When you JOIN two tables and want both entities hydrated, use `ORM::getQueryInstance()` to
-auto-build the JOIN, then pass the second repository's `Mapper` to `getByQuery()`.
+When you JOIN two tables and want both entities hydrated, use `Query::joinRelated()` to
+build the JOIN from the registered relationship, then pass the second repository's `Mapper` to `getByQuery()`.
 Results come back as `[[entityA, entityB], ...]`.
 
 **Step 1: declare the relationship via `parentTable` on the FK field** (in the child model):
@@ -172,11 +175,12 @@ class Post
 **Step 2: build the query and execute with multi-mapper**:
 
 ```php
-use ByJG\MicroOrm\ORM;
+use ByJG\MicroOrm\Query;
 
-// ORM::getQueryInstance() looks up the registered relationship and generates the JOIN.
+// joinRelated() looks up the registered relationship and generates the JOIN.
 // Equivalent to: Query::getInstance()->table('user')->join('post', 'post.user_id = user.id')
-$query = ORM::getQueryInstance("user", "post")
+// (micro-orm 7.0 removed ORM::getQueryInstance())
+$query = Query::getInstance()->table('user')->joinRelated('post')
     ->where('user.id = :id', ['id' => $userId]);
 
 // Pass the joined table's mapper — each row is hydrated into [User, Post]
@@ -193,7 +197,7 @@ and ignores the joined columns. Add it whenever you need the joined entity as an
 **Three-table example:**
 
 ```php
-$query = ORM::getQueryInstance("user", "post", "comment");
+$query = Query::getInstance()->table('user')->joinRelated('post')->joinRelated('comment');
 
 $results = $userRepo->getByQuery($query, [
     $postRepo->getMapper(),
@@ -225,7 +229,7 @@ $products = $this->repository->getByQuery($query);  // Product[]
 // getIterator() — raw field=>value arrays, full flexibility
 $query = Query::getInstance()
     ->table('product', 'p')
-    ->join('category', 'c', 'c.id = p.category_id')
+    ->join('category', 'c.id = p.category_id', 'c')   // table, ON, alias
     ->fields(['p.id', 'p.name', 'c.name as category_name', 'COUNT(*) as order_count'])
     ->where('p.deleted_at IS NULL')
     ->orderBy(['order_count DESC']);
@@ -309,19 +313,14 @@ public function getBySlug(string $slug): ?Product
 
 ## Soft-delete awareness
 
-If your model uses `OaDeletedAt`, it adds a `deleted_at` column. The ORM does NOT
-automatically filter deleted records. Add the condition yourself:
-```php
-$query = Query::getInstance()
-    ->table('product')
-    ->where('deleted_at IS NULL');
-```
+A model with a `deleted_at` field (the `OaDeletedAt` trait) is soft-deleted by micro-orm 7.0:
+- `$this->repository->delete($id)` sets `deleted_at` to now instead of removing the row.
+- Every `Query` on that table, and on any joined table that has `deleted_at`, gets
+  `deleted_at is null` added automatically: no condition to write yourself.
 
-To soft-delete a record, set `deleted_at` and save (don't call `delete()` which does a hard delete):
-```php
-$model->setDeletedAt(date('Y-m-d H:i:s'));
-$this->repository->save($model);
-```
+To read the deleted rows too, call `$query->unsafe();` (it returns `void`, so not in a chain).
+`OaDeletedAt` maps the column with `syncWithDb: false`: `save()` never writes it, so do not
+soft-delete by setting the field and saving.
 
 ## UUID primary keys
 
@@ -373,7 +372,7 @@ $exists = Note::where('body = :b', ['b' => 'first note'])->exists(); // bool
 
 Chain multiple conditions with additional `->where()` calls (each is ANDed):
 ```php
-$models = Note::where('task_uuid = :t', ['t' => $taskUuid])
+$models = Note::where('task_id = :t', ['t' => $taskId])
     ->where('body LIKE :b', ['b' => '%urgent%'])
     ->toArray();
 ```
@@ -419,8 +418,8 @@ $models = Note::query($query);
 
 `joinWith()` returns a `Query` pre-built with automatic JOINs. You then pass it to `query()`.
 
-**How it works:** it calls `ORM::getQueryInstance(otherTable, ..., thisTable)` which looks up
-registered relationships to determine the correct join conditions — you don't write the `ON`
+**How it works:** it starts a `Query` on the model's own table and calls `joinRelated()` for
+each argument, which looks up registered relationships to determine the correct join conditions — you don't write the `ON`
 clause manually.
 
 **The "dependencies"** are relationships registered in the ORM registry. They are registered
@@ -455,7 +454,7 @@ $query = LineItem::joinWith('order', 'customer');
 $lineItems = LineItem::query($query);
 ```
 
-> If no relationship is registered between the tables, `joinWith()` / `ORM::getQueryInstance()`
+> If no relationship is registered between the tables, `joinWith()` / `joinRelated()`
 > throws `InvalidArgumentException`. Fall back to manual `Query` with explicit `->join()` in that case.
 
 ## Transactions

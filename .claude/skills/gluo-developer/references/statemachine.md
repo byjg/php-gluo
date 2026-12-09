@@ -10,29 +10,49 @@ Install: `composer require "byjg/statemachine"`
 ## Core concepts
 
 ```
-State          — a named node; optionally runs an action on entry
-Transition     — a directed edge from one State to another; optionally guarded by a condition
+enum           — the states: a machine's states are exactly the cases of one enum
+Transition     — a directed edge between two states; optionally guarded by a condition
+                 and carrying an action (side effect)
 FiniteStateMachine — the graph; validates and drives transitions
 ```
 
 The library is **stateless**. Your code must:
 1. Persist the current state name (e.g., a VARCHAR `status` column)
 2. Load it, ask the machine to act on it, get back the next state
-3. Persist the new state name
+3. Persist the new state name, then call `process()` on that state to run the transition's action
+
+All classes and interfaces are in `ByJG\StateMachine` (no `Interfaces` sub-namespace).
 
 ---
 
 ## Building the machine
 
-### Simple form (string pairs)
+### The states: an enum
 
-Pass `[from, to]` string pairs to `createMachine()` — `State` objects are created internally:
+A pure enum or a string-backed enum. A state is named by the case value (string-backed) or
+the case name, compared uppercased.
+
+```php
+enum OrderStatus: string
+{
+    case DRAFT    = 'DRAFT';
+    case PENDING  = 'PENDING';
+    case APPROVED = 'APPROVED';
+    case REJECTED = 'REJECTED';
+    case CLOSED   = 'CLOSED';
+}
+```
+
+### Simple form (pairs)
+
+Pass the enum and `[from, to]` pairs to `createMachine()`. Each end is an enum case or its
+name; a state that is not a case of the enum throws `TransitionException` when the machine is built:
 
 ```php
 use ByJG\StateMachine\FiniteStateMachine;
 
-$machine = FiniteStateMachine::createMachine([
-    ['DRAFT',    'PENDING'],
+$machine = FiniteStateMachine::createMachine(OrderStatus::class, [
+    [OrderStatus::DRAFT,    OrderStatus::PENDING],
     ['PENDING',  'APPROVED'],
     ['PENDING',  'REJECTED'],
     ['APPROVED', 'CLOSED'],
@@ -40,114 +60,110 @@ $machine = FiniteStateMachine::createMachine([
 ])->throwErrorIfCannotTransition();
 ```
 
-Add a callable as the third element to guard a transition:
+Each entry is `[from, to, condition?, action?, name?, priority?]`. The condition and the action
+are an instance or a class name implementing `TransitionConditionInterface` /
+`TransitionActionInterface` (a closure is not accepted). A class name is built with
+`new $class()`, or by the resolver passed as the third argument (`[$container, 'get']`).
+
+### Manual form (conditions and actions)
+
+`TransitionConditionInterface::canTransition(?array $data): bool` decides whether a move is
+allowed and must have no side effects. `TransitionActionInterface::execute(State $from, State $to, ?array $data): void`
+is the side effect (email, audit log); it runs only when you call `process()` on the state the
+transition produced:
 
 ```php
-$machine = FiniteStateMachine::createMachine([
-    ['PENDING', 'APPROVED', fn(?array $data) => ($data['score'] ?? 0) >= 80],
-    ['PENDING', 'REJECTED', fn(?array $data) => ($data['score'] ?? 0) <  80],
-    ['APPROVED', 'CLOSED'],
-]);
-```
+use ByJG\StateMachine\{FiniteStateMachine, State, Transition, TransitionActionInterface, TransitionConditionInterface};
 
-### Manual form (with entry actions or class conditions)
-
-Use `StateActionInterface` when a state must trigger side effects (email, audit log):
-
-```php
-use ByJG\StateMachine\{FiniteStateMachine, State, Transition};
-use ByJG\StateMachine\Interfaces\{StateActionInterface, TransitionConditionInterface};
-
-$pending  = new State('PENDING');
-$approved = new State('APPROVED', new class implements StateActionInterface {
-    public function execute(?array $data): void
-    {
-        // Runs when APPROVED is entered — $data comes from transition()
+$managerApproved = new class implements TransitionConditionInterface {
+    public function canTransition(?array $data): bool {
+        return ($data['manager_approved'] ?? false) === true;
     }
-});
-$rejected = new State('REJECTED');
+};
+$notify = new class implements TransitionActionInterface {
+    public function execute(State $from, State $to, ?array $data): void {
+        // send the email
+    }
+};
 
-$machine = FiniteStateMachine::createMachine()
-    ->addTransition(Transition::create($pending, $approved,
-        new class implements TransitionConditionInterface {
-            public function canTransition(?array $data): bool {
-                return ($data['manager_approved'] ?? false) === true;
-            }
-        }
-    ))
-    ->addTransition(Transition::create($pending, $rejected))
+$machine = FiniteStateMachine::createMachine(OrderStatus::class)
+    ->addTransition(Transition::create(OrderStatus::PENDING, OrderStatus::APPROVED, $managerApproved, $notify))
+    ->addTransition(Transition::create(OrderStatus::PENDING, OrderStatus::REJECTED))
     ->throwErrorIfCannotTransition();
 ```
 
-> `Transition::create($from, $to, $condition)` is a static factory — equivalent to `new Transition(...)`.
+> `Transition::create($from, $to, $condition, $action)` is a static factory — equivalent to `new Transition(...)`.
 
 ---
 
 ## Performing a transition (workflow case)
 
 ```php
-// Load state name from DB
-$current = $machine->state($order->getStatus());   // e.g. State('PENDING')
-$target  = $machine->state('APPROVED');
+// The state name from the DB
+$current = $order->getStatus();   // e.g. 'PENDING'
 
-if ($machine->canTransition($current, $target, $data)) {
-    $next = $machine->transition($current, $target, $data);
+if ($machine->canTransition($current, OrderStatus::APPROVED, $data)) {
+    $next = $machine->transition($current, OrderStatus::APPROVED, $data);
     $order->setStatus($next->getState());   // persist 'APPROVED'
     $orderRepo->save($order);
+    $next->process();                       // then run the transition's action
 }
 ```
 
-`$state->getState()` returns the state name in uppercase.
+`transition()` returns the `State` reached, or `null` when the move is not allowed (or throws
+`TransitionException` after `throwErrorIfCannotTransition()`). `$state->getState()` returns the
+state name in uppercase.
 
 ---
 
 ## autoTransitionFrom — classification / routing
 
 `autoTransitionFrom` is designed for **classification**: given data, determine which state
-applies. The pattern uses a virtual **`__VOID__`** origin state. Every domain state is
-reachable from it via a condition; the machine picks the first matching one.
+applies. The pattern uses a virtual origin state (a case such as `'__VOID__'`). Every domain
+state is reachable from it via a condition; the machine picks the first matching one, in the
+order the transitions were added (`selectWith(new Selector\HighestPriority())` or
+`new Selector\RejectAmbiguous()` changes that policy).
 
 ```php
-use ByJG\StateMachine\{FiniteStateMachine, State, Transition};
-use ByJG\StateMachine\Interfaces\TransitionConditionInterface;
+use ByJG\StateMachine\{FiniteStateMachine, Transition, TransitionConditionInterface};
 
-$origin      = new State('__VOID__');
-$inStock     = new State('IN_STOCK');
-$lastUnits   = new State('LAST_UNITS');
-$outOfStock  = new State('OUT_OF_STOCK');
+enum Stock: string
+{
+    case Start      = '__VOID__';
+    case InStock    = 'IN_STOCK';
+    case LastUnits  = 'LAST_UNITS';
+    case OutOfStock = 'OUT_OF_STOCK';
+}
 
-$machine = FiniteStateMachine::createMachine()
-    ->addTransition(Transition::create($origin, $inStock, new class implements TransitionConditionInterface {
+$machine = FiniteStateMachine::createMachine(Stock::class)
+    ->addTransition(Transition::create(Stock::Start, Stock::InStock, new class implements TransitionConditionInterface {
         public function canTransition(?array $data): bool {
             return $data['qty'] >= $data['min_stock'];
         }
     }))
-    ->addTransition(Transition::create($origin, $lastUnits, new class implements TransitionConditionInterface {
+    ->addTransition(Transition::create(Stock::Start, Stock::LastUnits, new class implements TransitionConditionInterface {
         public function canTransition(?array $data): bool {
             return $data['qty'] > 0 && $data['qty'] < $data['min_stock'];
         }
     }))
-    ->addTransition(Transition::create($origin, $outOfStock, new class implements TransitionConditionInterface {
+    ->addTransition(Transition::create(Stock::Start, Stock::OutOfStock, new class implements TransitionConditionInterface {
         public function canTransition(?array $data): bool {
             return $data['qty'] === 0;
         }
     }));
 
 // Classify stock status from current quantities
-$origin = $machine->state('__VOID__');
-
-$result = $machine->autoTransitionFrom($origin, ['qty' => 30, 'min_stock' => 20]);
+$result = $machine->autoTransitionFrom(Stock::Start, ['qty' => 30, 'min_stock' => 20]);
 // → State('IN_STOCK')
 
-$result = $machine->autoTransitionFrom($origin, ['qty' => 10, 'min_stock' => 20]);
+$result = $machine->autoTransitionFrom(Stock::Start, ['qty' => 10, 'min_stock' => 20]);
 // → State('LAST_UNITS')
 
-$result = $machine->autoTransitionFrom($origin, ['qty' => 0,  'min_stock' => 20]);
+$result = $machine->autoTransitionFrom(Stock::Start, ['qty' => 0,  'min_stock' => 20]);
 // → State('OUT_OF_STOCK')
 
 // No matching transition → null
-$lastUnitsState = $machine->state('LAST_UNITS');
-$result = $machine->autoTransitionFrom($lastUnitsState, ['qty' => 0, 'min_stock' => 20]);
+$result = $machine->autoTransitionFrom(Stock::LastUnits, ['qty' => 0, 'min_stock' => 20]);
 // → null  (no outgoing transitions from LAST_UNITS)
 ```
 
@@ -172,20 +188,21 @@ use ByJG\StateMachine\FiniteStateMachine;
 
 'OrderStateMachine' => DI::bind(FiniteStateMachine::class)
     ->withFactoryMethod('createMachine', [
+        OrderStatus::class,
         [
             ['DRAFT',    'PENDING'],
             ['PENDING',  'APPROVED'],
             ['PENDING',  'REJECTED'],
             ['APPROVED', 'CLOSED'],
             ['REJECTED', 'CLOSED'],
-        ]
+        ],
     ])
     ->withMethodCall('throwErrorIfCannotTransition')
     ->toSingleton(),
 ```
 
-> `withFactoryMethod('createMachine', $args)` passes `$args` as the argument list.
-> Since `createMachine` takes one parameter (`$transitionList`), wrap the pairs in an outer array.
+> `withFactoryMethod('createMachine', $args)` passes `$args` as the argument list:
+> the enum class first, then the transition list.
 > `withMethodCall` calls an instance method on the result — here `throwErrorIfCannotTransition()`.
 
 Retrieve it anywhere:
@@ -201,38 +218,9 @@ $machine = Config::get('OrderStateMachine');
 ## Inspecting the machine
 
 ```php
-$machine->isInitialState($machine->state('DRAFT'));   // true — no incoming transitions
-$machine->isFinalState($machine->state('CLOSED'));    // true — no outgoing transitions
-$machine->possibleTransitions($machine->state('PENDING'));  // Transition[]
-```
-
----
-
-## Practical tip: use a backed Enum for state names
-
-```php
-enum OrderStatus: string
-{
-    case DRAFT    = 'DRAFT';
-    case PENDING  = 'PENDING';
-    case APPROVED = 'APPROVED';
-    case REJECTED = 'REJECTED';
-    case CLOSED   = 'CLOSED';
-}
-
-// In DI config — use ->value to get the string:
-'OrderStateMachine' => DI::bind(FiniteStateMachine::class)
-    ->withFactoryMethod('createMachine', [
-        [
-            [OrderStatus::DRAFT->value,    OrderStatus::PENDING->value],
-            [OrderStatus::PENDING->value,  OrderStatus::APPROVED->value],
-            [OrderStatus::PENDING->value,  OrderStatus::REJECTED->value],
-            [OrderStatus::APPROVED->value, OrderStatus::CLOSED->value],
-            [OrderStatus::REJECTED->value, OrderStatus::CLOSED->value],
-        ]
-    ])
-    ->withMethodCall('throwErrorIfCannotTransition')
-    ->toSingleton(),
+$machine->isInitialState(OrderStatus::DRAFT);    // true — no incoming transitions
+$machine->isFinalState(OrderStatus::CLOSED);     // true — no outgoing transitions
+$machine->possibleTransitions(OrderStatus::PENDING);  // Transition[]
 ```
 
 ---
@@ -241,17 +229,17 @@ enum OrderStatus: string
 
 | Goal | Code |
 |---|---|
-| Build from string pairs | `FiniteStateMachine::createMachine([['A','B'],['B','C']])` |
-| Conditional pair | `['A', 'B', fn(?array $d) => $d['ok']]` |
-| With entry action | `new State('S', new class implements StateActionInterface {...})` |
-| Create transition | `Transition::create($from, $to, $condition)` |
-| Multiple sources | `Transition::createMultiple([$s1, $s2], $dest, $cond)` |
+| Build from pairs | `FiniteStateMachine::createMachine(MyEnum::class, [['A','B'],['B','C']])` |
+| Pair with condition/action | `['A', 'B', $condition, $action]` (instances or class names) |
+| Side effect of a move | `TransitionActionInterface`, run by `$state->process()` |
+| Create transition | `Transition::create($from, $to, $condition, $action)` |
+| Multiple sources | `Transition::createMultiple([$s1, $s2], $dest, $cond, $action)` |
 | Throw on invalid | `->throwErrorIfCannotTransition()` |
-| DI registration | `DI::bind(FiniteStateMachine::class)->withFactoryMethod('createMachine',[...])->withMethodCall('throwErrorIfCannotTransition')->toSingleton()` |
+| DI registration | `DI::bind(FiniteStateMachine::class)->withFactoryMethod('createMachine',[MyEnum::class, [...]])->withMethodCall('throwErrorIfCannotTransition')->toSingleton()` |
 | Retrieve from DI | `Config::get('MyStateMachine')` |
-| Get State object | `$machine->state('STATE_NAME')` |
+| Get State object | `$machine->state('STATE_NAME')` (or an enum case) |
 | Get state name | `$state->getState()` (returns uppercase) |
-| Perform transition | `$machine->transition($from, $to, $data)` → next `State` |
+| Perform transition | `$machine->transition($from, $to, $data)` → next `State\|null` |
 | Classify from data | `$machine->autoTransitionFrom($voidState, $data)` → `State\|null` |
 | Check transition | `$machine->canTransition($from, $to, $data)` → `bool` |
 | Is initial/final | `$machine->isInitialState($s)` / `$machine->isFinalState($s)` |

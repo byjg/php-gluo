@@ -52,30 +52,27 @@ Register the connector, pipes, and consumers in `config/dev/06-external.php`.
 ### Connector
 
 ```php
-use ByJG\Config\DependencyInjection as DI;
-use ByJG\Config\Param;
+use ByJG\Config\Config;
 use ByJG\MessageQueueClient\Connector\ConnectorFactory;
 use ByJG\MessageQueueClient\Connector\ConnectorInterface;
 use ByJG\MessageQueueClient\RabbitMQ\RabbitMQConnector;
 use ByJG\MessageQueueClient\MockConnector;
-use ByJG\Util\Uri;
 
 // config/dev/06-external.php
-ConnectorInterface::class => DI::bind(ConnectorInterface::class)
-    ->withFactoryFunction(function (string $uri) {
-        ConnectorFactory::registerConnector(RabbitMQConnector::class);
-        return ConnectorFactory::create(new Uri($uri));
-    }, [Param::get('QUEUE_CONNECTION')])
-    ->toSingleton(),
+ConnectorInterface::class => function () {
+    ConnectorFactory::registerConnector(RabbitMQConnector::class);
+    return ConnectorFactory::create(Config::get('QUEUE_CONNECTION'));
+},
 
 // config/test/06-external.php  — mock, no broker needed
-ConnectorInterface::class => DI::bind(ConnectorInterface::class)
-    ->withFactoryFunction(function () {
-        ConnectorFactory::registerConnector(MockConnector::class);
-        return ConnectorFactory::create(new Uri('mock://local'));
-    })
-    ->toSingleton(),
+ConnectorInterface::class => function () {
+    ConnectorFactory::registerConnector(MockConnector::class);
+    return ConnectorFactory::create('mock://local');
+},
 ```
+
+A closure entry is called on each `Config::get()`; `ConnectorFactory::create()` accepts a
+`Uri` or a string.
 
 ```ini
 # config/dev/credentials.env

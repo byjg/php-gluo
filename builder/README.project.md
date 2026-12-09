@@ -19,7 +19,7 @@ php gluo test
 | `php gluo test`                                           | Run the test suite                     |
 | `php gluo --env=dev migrate:<command>`                 | Run database migrations                |
 | `php gluo list --check` | List every command and validate it |
-| `php gluo openapi`                                        | Regenerate `public/docs/openapi.json`  |
+| `php gluo openapi`                                        | Regenerate `public/docs/openapi.json` and `generated/` |
 | `php gluo --env=dev codegen:all --table=<table> --save` | Scaffold model, repository, service, controller and test from a table |
 
 ## AI coding agents

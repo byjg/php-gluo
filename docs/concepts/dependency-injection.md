@@ -42,6 +42,8 @@ CORS_SERVERS=.*
 ```php title="config/dev/01-infrastructure.php"
 <?php
 
+use ByJG\AnyDataset\Db\Interfaces\DbDriverInterface;
+use ByJG\AnyDataset\Db\Factory;
 use ByJG\Cache\Psr16\BaseCacheEngine;
 use ByJG\Cache\Psr16\NoCacheEngine;
 use ByJG\Config\DependencyInjection as DI;
@@ -102,7 +104,7 @@ Child environments override parent configurations. For example:
 The project bootstrap in `config/ConfigBootstrap.php` is intentionally small — the
 environment set and inheritance live in gluo-core, so improvements arrive with
 `composer update`. The project only decides where to cache the resolved container (the
-template uses `FileSystemCacheEngine` for staging and prod, see
+template uses `PhpFileCacheEngine` for staging and prod, see
 [Environment-Specific Caching](../guides/configuration.md#5-environment-specific-caching)).
 
 To register more OS environment variables, add config directories, define extra

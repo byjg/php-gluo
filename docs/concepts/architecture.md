@@ -145,13 +145,9 @@ Database
 // Model with ActiveRecord
 class Product
 {
-    use ActiveRecord;
+    use ActiveRecord;   // provides save(), delete(), get(), all(), filter(), query(), ...
 
-    public function save(): static { }
-    public function delete(): void { }
-
-    public static function get(int $id): ?static { }
-    public static function findByCategory(int $categoryId): ?array { }
+    public static function findByCategory(int $categoryId): array { }
 }
 
 // REST Controller
@@ -227,7 +223,7 @@ class ProductController
 {
     public function listProducts(HttpResponse $response, HttpRequest $request)
     {
-        // Changed from: Product::getAll()
+        // Changed from: Product::all()
         $service = Config::get(ProductService::class);
         $products = $service->list();
         $response->write($products);
@@ -437,7 +433,7 @@ public function createUser(HttpResponse $response, HttpRequest $request) {
 // Layer 2: Service business rules
 class UserService extends BaseService
 {
-    public function create(array $payload)
+    public function create(array $payload): mixed
     {
         // Business rule: Email must be unique
         if ($this->repository->existsByEmail($payload['email'])) {
@@ -474,7 +470,7 @@ CREATE TABLE users (
 - Built-in expiration
 
 ❌ **Disadvantages:**
-- Cannot revoke before expiration (without blacklist)
+- Cannot revoke before expiration, unless `JWT_VERIFY_TOKEN_HASH` is on (one user read per request; see [JWT Advanced](../guides/jwt-advanced.md#5-revoke-tokens-optional))
 - Token size larger than session ID
 
 #### When to Use JWT

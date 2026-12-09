@@ -44,22 +44,23 @@ Open the file: `src/Model/ExampleCrud.php` and add the field `status`:
     /**
      * @var string|null
      */
-    #[OA\Property(type: "string", format: "string", nullable: true)]
-    protected ?string $status = null;
+    #[OA\Property(type: "string", format: "string", nullable: true, maxLength: 10)]
+    #[FieldAttribute(fieldName: "status")]
+    protected string|null $status = null;
 
     /**
      * @return string|null
      */
-    public function getStatus(): ?string
+    public function getStatus(): string|null
     {
         return $this->status;
     }
 
     /**
      * @param string|null $status
-     * @return ExampleCrud
+     * @return $this
      */
-    public function setStatus(?string $status): ExampleCrud
+    public function setStatus(string|null $status): static
     {
         $this->status = $status;
         return $this;
@@ -79,7 +80,8 @@ Similarly, no changes needed in the `Service` class. The `BaseService` methods a
 
 We just need to allow the rest to receive the new field. If we don't do it, the API will throw an error.
 
-Open the file: `src/Controller/ExampleCrudController.php` and add the attribute `status` to method `postExampleCrud()`:
+Open the file: `src/Controller/ExampleCrudController.php` and add the attribute `status` to the request body of
+`postExampleCrud()`, and the same line to the request body of `putExampleCrud()`:
 
 ```php
 #[OA\RequestBody(
@@ -89,14 +91,15 @@ Open the file: `src/Controller/ExampleCrudController.php` and add the attribute 
             required: [ "name" ],
             properties: [
                 
-                new OA\Property(property: "name", type: "string", format: "string"),
+                new OA\Property(property: "name", type: "string", format: "string", maxLength: 50, minLength: 1),
                 new OA\Property(property: "birthdate", type: "string", format: "date-time", nullable: true),
                 new OA\Property(property: "code", type: "integer", format: "int32", nullable: true),
-                new OA\Property(property: "status", type: "string", format: "string", nullable: true)    # <-- Add this line
+                new OA\Property(property: "status", type: "string", format: "string", nullable: true, maxLength: 10)    # <-- Add this line
             ]
         )
     )]
-    public function postExampleCrud(HttpResponse $response, HttpRequest $request)
+    ...
+    public function postExampleCrud(HttpResponse $response, HttpRequest $request): void
 ```
 
 ## Updating the Tests

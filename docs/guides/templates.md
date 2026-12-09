@@ -97,6 +97,7 @@ reads (MySQL, SQLite, PostgreSQL, SQL Server, Oracle), plus derived keys:
 {{ field.openapi_type }}    # OpenAPI type (string, integer, number)
 {{ field.openapi_format }}  # OpenAPI format (string, int32, int64, double, date-time)
 {{ field.openapi_max_length }}  # Declared length of a char/varchar column (e.g., 120); 0 for any other type
+{{ field.openapi_min_length }}  # 1 for a text column that is NOT NULL with no default; 0 otherwise
 {{ field.null }}            # "YES" when NULL allowed, "NO" otherwise
 {{ field.key }}             # "PRI" for primary key columns, empty otherwise
 {{ field.default }}         # Default value (or null)

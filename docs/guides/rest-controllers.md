@@ -53,7 +53,7 @@ class LoginController
             ]
         )
     )]
-    public function mymethod(HttpRequest $request, HttpResponse $response): void
+    public function mymethod(HttpResponse $response, HttpRequest $request): void
     {
         // ...
     }
@@ -195,27 +195,6 @@ $response->write($model);
 
 // Write a scalar
 $response->write(['result' => 'ok']);
-```
-
-## Using an Existing OpenAPI Specification
-
-If you already have an OpenAPI JSON spec, place it at `public/docs/openapi.json`. Set the `operationId` for each path to route requests to the correct controller method:
-
-```json
-{
-    "paths": {
-        "/login": {
-            "post": {
-                "operationId": "POST::/login::RestReferenceArchitecture\\Controller\\LoginController::mymethod"
-            }
-        }
-    }
-}
-```
-
-The `operationId` format is:
-```
-<HTTP Method>::<path>::<Fully\Qualified\ClassName>::<methodName>
 ```
 
 ## Related Documentation

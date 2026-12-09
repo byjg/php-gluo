@@ -71,8 +71,11 @@ $result = (new Template('Hello {{ name }}!'))->render(['name' => 'World']);
 ```jinja
 {%- if condition -%}
     trimmed
-{%- endif -%}
+{% endif %}
 ```
+
+Only on opening `if`/`for` tags: a minus sign on `{% else %}`, `{% elif %}`, `{% endif %}` or
+`{% endfor %}` is an error.
 
 ### Filters
 
@@ -85,10 +88,11 @@ $result = (new Template('Hello {{ name }}!'))->render(['name' => 'World']);
 | `replace` | `{{ "hi" \| replace("h","j") }}` | `ji` |
 | `length` | `{{ items \| length }}` | count |
 | `default` | `{{ val \| default("n/a") }}` | fallback if undefined |
-| `join` | `{{ list \| join(", ") }}` | `a, b, c` |
+| `join` | `{{ list \| join(', ') }}` | `a, b, c` |
 | `split` | `{{ "a-b" \| split("-") }}` | array |
 
-Filters can be chained: `{{ name \| trim \| upper }}`.
+Filters can be chained: `{{ name \| trim \| upper }}`. An argument that contains a comma must
+be in single quotes (`join(', ')`; `join(", ")` throws), and the pipe needs a space on each side.
 
 ### Operators
 
@@ -186,7 +190,9 @@ $envelope = Config::get('MAIL_ENVELOPE', [
 
 ## Codegen template pattern
 
-Codegen templates use loops and conditionals heavily to produce PHP class files:
+Codegen templates use loops and conditionals heavily to produce PHP class files. They ship in
+`vendor/byjg/gluo-core/templates/codegen/`; a project folder `templates/codegen/`, when present,
+replaces them (copy the whole set). The example below is a simplified sketch:
 
 ```jinja
 {# templates/codegen/model.php.jinja #}

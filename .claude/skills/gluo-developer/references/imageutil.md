@@ -20,7 +20,7 @@ $img = ImageUtil::fromFile('/path/to/photo.jpg');
 $img = ImageUtil::fromResource($gdResource);
 
 // Create blank canvas
-$img = ImageUtil::empty(800, 600, FileType::PNG, Color::fromHex('#ffffff'));
+$img = ImageUtil::empty(800, 600, FileType::Png, Color::fromHex('#ffffff'));
 ```
 
 ---
@@ -177,7 +177,7 @@ $img->resizeAspectRatio(800, 600, Color::fromHex('#ffffff'))
 ### Create a social-sharing card
 
 ```php
-$img = ImageUtil::empty(1200, 630, FileType::PNG, Color::fromHex('#1a1a2e'));
+$img = ImageUtil::empty(1200, 630, FileType::Png, Color::fromHex('#1a1a2e'));
 $img->writeText($title, [60, 300], 48, 0, '/fonts/Bold.ttf', 1080, Color::fromHex('#ffffff'), TextAlignment::Left)
     ->writeText($subtitle, [60, 380], 24, 0, '/fonts/Regular.ttf', 1080, Color::fromHex('#aaaaaa'), TextAlignment::Left)
     ->save('/tmp/social-card.png');
@@ -190,7 +190,7 @@ $img->writeText($title, [60, 300], 48, 0, '/fonts/Bold.ttf', 1080, Color::fromHe
 | Goal | Code |
 |---|---|
 | Load file | `ImageUtil::fromFile($path)` |
-| Blank canvas | `ImageUtil::empty($w, $h, FileType::PNG, $color)` |
+| Blank canvas | `ImageUtil::empty($w, $h, FileType::Png, $color)` |
 | Resize (fixed) | `->resize($w, $h)` |
 | Fit in box | `->resizeAspectRatio($w, $h, $bgColor)` |
 | Square thumbnail | `->resizeSquare($size, $bgColor)` |
