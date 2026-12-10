@@ -205,7 +205,7 @@ a real application.
 - **Validation and API documentation from one declaration.** The OpenAPI attributes on the
   model and the endpoint validate the request (`#[ValidateRequest]`, 400 on failure), validate
   the model again on every `save()` (so a command or a queue consumer is held to the same rules),
-  and are the schema Swagger UI publishes, so the three cannot drift. codegen writes the types, the
+  and are the schema the API reference (Scalar) publishes, so the three cannot drift. codegen writes the types, the
   required fields and the lengths from the table (a `NOT NULL` text column without a default
   also gets `minLength: 1`, so an empty string is refused like a missing value); value
   ranges are yours.
@@ -239,7 +239,7 @@ a real application.
 | Gate / Policy | `#[IsGranted]` | `_permission` route key | Authorization policy | Shield filter | `#[RequireRole]` |
 | `SoftDeletes` trait | Gedmo extension (community) or your own filter | — | — | `$useSoftDeletes` on the Model | `OaDeletedAt` trait, added by codegen |
 | Blade / Inertia pages | Twig | Twig themes | Templates | Views | optional React SPA in `frontend/`, over the API |
-| — (community packages) | — (NelmioApiDocBundle) | — | — | — | OpenAPI + Swagger UI, generated from the routes |
+| — (community packages) | — (NelmioApiDocBundle) | — | — | — | OpenAPI + API reference (Scalar), generated from the routes |
 | FormRequest | Validator + DTO | Form API | `validationDefault()` | `$this->validate()` | `#[ValidateRequest]` + OpenAPI schema |
 | `php artisan tinker` | — | `drush php` | `bin/cake console` | — | `php gluo terminal` |
 
@@ -259,7 +259,7 @@ says where the same thing lives instead.
 | Seed data | `php artisan db:seed` | `php bin/console doctrine:fixtures:load` | `bin/cake seeds run` | `php spark db:seed` | — `db/base.sql`, loaded by `migrate:reset` |
 | Scaffold a CRUD | `php artisan make:model -mcr` | `php bin/console make:crud` | `bin/cake bake all` | `php spark make:scaffold` | `php gluo --env=dev codegen:all --table=x --save` |
 | Generate one class | `php artisan make:controller` | `php bin/console make:controller` | `bin/cake bake controller` | `php spark make:controller` | `php gluo --env=dev codegen:controller --table=x` |
-| List the routes | `php artisan route:list` | `php bin/console debug:router` | `bin/cake routes` | `php spark routes` | — Swagger UI at `/docs`, read from `public/docs/openapi.json` |
+| List the routes | `php artisan route:list` | `php bin/console debug:router` | `bin/cake routes` | `php spark routes` | — the API reference (Scalar) at `/docs`, read from `public/docs/openapi.json` |
 | Rebuild the routes | — | `php bin/console cache:clear` | — | — | `php gluo openapi` |
 | Run the tests | `php artisan test` | `php bin/phpunit` | `vendor/bin/phpunit` | `vendor/bin/phpunit` | `php gluo test` |
 | Interactive shell | `php artisan tinker` | — | `bin/cake console` (REPL plugin) | — | `php gluo terminal` |

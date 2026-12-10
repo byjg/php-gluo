@@ -224,7 +224,7 @@ You just created a complete CRUD API with:
 
 ## Requirements
 
-- PHP 8.3+ (8.5 recommended)
+- PHP 8.3 to 8.6 (8.5 recommended)
 - Docker & Docker Compose (optional but recommended)
 - Composer
 - Git

@@ -162,12 +162,13 @@ Run PHP tooling from the repo root (`php gluo test`, `php gluo migrate:update`,
 - **Install Frontend**: Whether to include the `frontend/` Vite app (login, reset, dashboard, profile). See the [Frontend guide](../guides/frontend.md).
 - **Install Examples**: Whether to include example code (Project/Task/Note demonstrating the three patterns, plus Sample endpoints — and, if the frontend is installed, its example screens)
 
-The two options combine into three shapes:
+The two options combine into four shapes:
 
 | Frontend | Examples | You get |
 |---|---|---|
 | Yes | Yes | **Full-stack demo** — API + Project/Task/Note + the Vite app with example screens |
 | Yes | No | **Auth app shell** — API + the Vite app (login/reset/dashboard/profile only) |
+| No | Yes | **Pure API with examples** — the REST API, authentication and the example endpoints |
 | No | No | **Pure API** — just the REST API and authentication |
 
 ### Database connections
@@ -243,7 +244,7 @@ Either way they run on the test database (see [the connections](#database-connec
 
 ## Documentation
 
-Access the Swagger documentation:
+Access the API reference (Scalar):
 ```shell script
 open http://localhost:8080/docs
 ```

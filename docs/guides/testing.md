@@ -52,7 +52,7 @@ Add additional directories (e.g., `tests/Service`) as needed—PHPUnit's configu
 # Create or reset the testing database
 APP_ENV=test php gluo migrate:reset
 
-# Run all tests using the composer script
+# Run all tests (fails first when the OpenAPI spec is out of date)
 php gluo test
 
 # Run a specific test file
@@ -313,7 +313,7 @@ public function testGetUnauthorized()
 public function testLoginInvalidCredentials()
 {
     $this->expectException(Error401Exception::class);
-    $this->expectExceptionMessage('Username or password is invalid');
+    $this->expectExceptionMessage('User not found');
 
     $this->sendRequest(Credentials::requestLogin([
         'username' => 'invalid',

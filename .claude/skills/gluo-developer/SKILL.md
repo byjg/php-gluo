@@ -82,7 +82,7 @@ PHP Attribute Chain    ← run BEFORE the controller method:
 Controller method      ← receives (HttpResponse $response, HttpRequest $request)
     │   $this->productService               ← constructor-injected service
     │   ValidateRequest::getPayload()        ← validated, null-stripped array
-    │   $request->attribute('id')            ← path param OR jwt.data sub-key
+    │   $request->attribute('id')            ← path param (JWT claims: attribute('jwt.data'))
     │   $request->query('page')               ← query string param
     │
     ▼
@@ -331,6 +331,8 @@ $name   = JwtContext::getName();     // JWT "name" claim
 2. Returns `{token, data: {userid, name, role}}`
 3. Client sends `Authorization: Bearer <token>` on subsequent requests
 4. `JwtMiddleware` validates signature on every request, stores decoded claims
+5. A token is valid until it expires. With `JWT_VERIFY_TOKEN_HASH=true` in `credentials.env`, the attributes
+   also accept only the user's last token (one user read per request); see `docs/guides/jwt-advanced.md`
 
 ---
 

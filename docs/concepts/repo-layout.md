@@ -40,7 +40,7 @@ my-api/
 There is exactly one `composer.json`, at the repository root, and it is the real one:
 `require`, `require-dev`, the PSR-4 autoload (`src/`, `builder/`, `tests/`) and every
 script. This is the same shape a Laravel project has, so `php gluo test`,
-`vendor/bin/phpunit` and `vendor/bin/psalm` all run from the root with no
+`vendor/bin/phpunit` and `vendor/bin/psalm.phar` all run from the root with no
 `--working-dir` indirection.
 
 It is also where Composer needs it: `composer create-project byjg/gluo` reads the

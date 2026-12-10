@@ -160,11 +160,12 @@ foreach ($ds->getIterator()->toEntities() as $entity) {
 
 ---
 
-## Closure-based field definitions (all adapters)
+## Closure-based field definitions (XML and JSON)
 
-Every adapter that accepts a field map — XML, JSON, Text, and even in-memory transformations —
-supports closures as field values. The closure receives the current `Row` object and returns
-the computed value. This is the idiomatic way to derive fields, normalise data, or encode
+The XML and JSON adapters accept closures as field values (the Text adapters and the in-memory
+`AnyDataset` do not). In the XML field map the closure receives the current `Row`; in JSON the
+path of a `JsonFieldDefinition` is the closure, and it receives the array of the fields mapped so
+far (see the JSON example below). It returns the computed value. This is the idiomatic way to derive fields, normalise data, or encode
 conditional logic **inside the definition**, keeping the iteration loop clean and if-free.
 
 ```php
@@ -221,12 +222,11 @@ $iterator = $ds->getIterator("/products")
         JsonFieldDefinition::create("name",   "title"),
         JsonFieldDefinition::create("price",  "pricing/amount")->ofTypeFloat(),
         JsonFieldDefinition::create("status", "availability")
-            ->withDefault("unknown"),
-        // Derived — no if needed in the loop
-        JsonFieldDefinition::create("label",  "title")
-            ->withProcessor(fn($val, $row) =>
-                strtoupper($val) . ' (' . $row->get('status') . ')'
-            ),
+            ->withDefaultValue("unknown"),
+        // Derived — no if needed in the loop: a closure path gets the fields mapped so far
+        JsonFieldDefinition::create("label", fn(array $fields) =>
+            strtoupper($fields['name']) . ' (' . $fields['status'] . ')'
+        ),
     ]);
 
 foreach ($iterator as $row) {
@@ -306,7 +306,7 @@ foreach ($iterator as $row) {
 ```
 
 **`JsonFieldDefinition` options:** `required()`, `ofTypeString()`, `ofTypeInt()`,
-`ofTypeFloat()`, `ofTypeBool()`, default value.
+`ofTypeFloat()`, `ofTypeBool()`, `withDefaultValue($value)`.
 
 Pass an already-decoded PHP array instead of a JSON string — both are accepted.
 
@@ -351,7 +351,7 @@ use ByJG\AnyDataset\Text\Definition\TextTypeEnum;
 
 // "001ALICE  S1500"
 // pos 0-2: id (3 chars), pos 3-9: name (7), pos 10: enabled (1), pos 11-14: code (4)
-$ds = (new FixedTextFileDataset($content))
+$ds = FixedTextFileDataset::getInstance('/path/to/data.txt')   // a file or an http(s) URL
     ->withFieldDefinition([
         new FixedTextDefinition('id',      0,  3, TextTypeEnum::Number),
         new FixedTextDefinition('name',    3,  7, TextTypeEnum::String),
@@ -377,13 +377,13 @@ Supports MongoDB (document), DynamoDB, S3, and Cloudflare KV (key-value).
 use ByJG\AnyDataset\NoSql\Factory;
 
 // MongoDB
-$driver = Factory::getNoSqlInstance('mongodb://user:pass@host:27017/mydb');
+$driver = Factory::getInstance('mongodb://user:pass@host:27017/mydb');
 
 // AWS DynamoDB
-$driver = Factory::getNoSqlInstance('dynamodb://ACCESS_KEY:SECRET@us-east-1/tablename');
+$driver = Factory::getInstance('dynamodb://ACCESS_KEY:SECRET@us-east-1/tablename');
 
 // AWS S3
-$driver = Factory::getNoSqlInstance('s3://ACCESS_KEY:SECRET@us-east-1/bucketname');
+$driver = Factory::getInstance('s3://ACCESS_KEY:SECRET@us-east-1/bucketname');
 ```
 
 ---
@@ -475,11 +475,11 @@ foreach ($ds->getIterator() as $row) {
 | In-memory dataset | `new AnyDataset([...rows...])` |
 | Add a row | `$ds->appendRow(['key' => 'val'])` |
 | Iterate all rows | `foreach ($ds->getIterator() as $row)` |
-| Filter rows | `$ds->getIterator(new IteratorFilter()->and(...))` |
+| Filter rows | `$ds->getIterator((new IteratorFilter())->and(...))` |
 | First match | `->first()` / `->firstOrFail()` — returns the underlying entity |
 | Rows as arrays | `->toArray()` |
 | Underlying entities | `->toEntities()` — source objects; plain arrays for array-backed rows |
 | Read XML | `new XmlDataset($xml, 'rowTag', ['field' => 'xpath'])` |
-| Read JSON | `new JsonDataset($json)->getIterator('/path/to/array')` |
+| Read JSON | `(new JsonDataset($json))->getIterator('/path/to/array')` |
 | Read CSV | `TextFileDataset::getInstance($path)->withFieldParser(CSVFILE_COMMA)` |
 | Read fixed-width | `(new FixedTextFileDataset($text))->withFieldDefinition([...])` |

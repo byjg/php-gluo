@@ -74,7 +74,7 @@ $response = $this->sendRequest($request);
 - `->withQuery(['page' => 0, 'size' => 10])` — query string params
 - `->expectStatus(404)` — asserts the HTTP status code
 - `->expectBodyContains('Widget')` — asserts substring in response body
-- `->expectJsonContains(['name' => 'Widget'])` — asserts JSON key presence
+- `->expectJsonContains(['name' => 'Widget'])` — asserts these key-value pairs are in the JSON (subset match)
 - `->expectJsonPath('data.0.name', 'Widget')` — asserts dot-notation path value
 
 ## Common test patterns

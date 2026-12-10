@@ -88,8 +88,8 @@ $note->save();                                  // Error400Exception; the stored
 - A property that is null is treated as not set.
 - Only `save()` is validated. `UpdateQuery`, `InsertBulkQuery` and raw SQL through the
   `DatabaseExecutor` write to the table directly and are not checked.
-- The check uses the generated `public/docs/openapi.json`, like the router: regenerate it
-  after changing a model's attributes.
+- The check uses the spec compiled into `generated/openapi.php` (the `Schema` binding), like
+  `#[ValidateRequest]`: run `php gluo openapi` after changing a model's attributes.
 
 ## API Reference
 

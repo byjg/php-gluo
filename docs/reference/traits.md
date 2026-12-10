@@ -33,9 +33,13 @@ The reference architecture provides three timestamp traits that combine:
 
 | Trait          | Purpose                        | Field Name   | Auto-Updated     |
 |----------------|--------------------------------|--------------|------------------|
-| `OaCreatedAt`  | Track record creation time     | `created_at` | On INSERT        |
-| `OaUpdatedAt`  | Track record modification time | `updated_at` | On INSERT/UPDATE |
-| `OaDeletedAt`  | Soft delete support            | `deleted_at` | Manual           |
+| `OaCreatedAt`  | Track record creation time     | `created_at` | On INSERT, by the column default |
+| `OaUpdatedAt`  | Track record modification time | `updated_at` | On INSERT/UPDATE, by the column definition |
+| `OaDeletedAt`  | Soft delete support            | `deleted_at` | By `delete()`    |
+
+The three properties are `syncWithDb: false`: the ORM never writes them. The database fills
+`created_at` and `updated_at` (see [Database Setup](#database-setup)), and the repository's
+`delete()` fills `deleted_at`.
 
 ## ActiveRecord Trait
 
@@ -80,7 +84,7 @@ To move an existing model, import `ByJG\Gluo\Trait\ActiveRecord` instead of
 
 ## OaCreatedAt Trait
 
-Automatically sets the creation timestamp when a record is inserted.
+Maps the creation timestamp, which the database sets when a record is inserted.
 
 **Location**: `ByJG\Gluo\Trait\OaCreatedAt` (byjg/gluo-core)
 
@@ -138,7 +142,8 @@ echo $product->getCreatedAt(); // null
 
 $repository->save($product);
 
-// created_at is automatically set
+// created_at is set by the database; read the record again to see it
+$product = $repository->get($product->getId());
 echo $product->getCreatedAt(); // "2024-01-15 10:30:45"
 
 // Later updates don't change created_at
@@ -166,7 +171,7 @@ request body nor the validation of a `save()` requires it.
 
 ## OaUpdatedAt Trait
 
-Automatically updates the timestamp whenever a record is inserted or updated.
+Maps the modification timestamp, which the database sets whenever a record is inserted or updated.
 
 **Location**: `ByJG\Gluo\Trait\OaUpdatedAt` (byjg/gluo-core)
 
@@ -225,7 +230,9 @@ echo $product->getUpdatedAt(); // "2024-01-15 10:30:47" (updated!)
 
 ## OaDeletedAt Trait
 
-Provides soft delete functionality by marking records as deleted instead of removing them from the database.
+Provides soft delete: with a `deleted_at` column mapped, the repository's `delete()` sets it instead of
+removing the row, and every query of the repository (`get()`, `getByQuery()`, ActiveRecord `get()`/`all()`)
+adds `deleted_at is null`, so the record disappears while it stays in the table.
 
 **Location**: `ByJG\Gluo\Trait\OaDeletedAt` (byjg/gluo-core)
 
@@ -265,56 +272,17 @@ public function setDeletedAt(?string $value): static
 $product = $repository->get($id);
 echo $product->getDeletedAt(); // null (not deleted)
 
-// Soft delete
-$product->setDeletedAt(date('Y-m-d H:i:s'));
-$repository->save($product);
+// Soft delete: UPDATE products SET deleted_at = now
+$repository->delete($id);
 
-echo $product->getDeletedAt() !== null; // true (deleted)
-
-// Restore
-$product->setDeletedAt(null);
-$repository->save($product);
-echo $product->getDeletedAt() !== null; // false (restored)
+$repository->get($id); // null: the queries skip deleted rows
 ```
 
 ### Service Layer Integration
 
-Implement soft delete in your service:
-
-```php
-class ProductService extends BaseService
-{
-    public function softDelete(int $id): void
-    {
-        $product = $this->getOrFail($id);
-        $product->setDeletedAt(date('Y-m-d H:i:s'));
-        $this->save($product);
-    }
-
-    public function restore(int $id): void
-    {
-        $product = $this->getOrFail($id);
-        $product->setDeletedAt(null);
-        $this->save($product);
-    }
-
-    /**
-     * List only non-deleted records
-     */
-    public function list(?int $page = null, ?int $size = null): array
-    {
-        $query = $this->repository->listQuery(
-            page: $page,
-            size: $size,
-            filter: [
-                ['deleted_at IS NULL', []]
-            ]
-        );
-
-        return $this->repository->getRepository()->getByQuery($query);
-    }
-}
-```
+Nothing to add: `BaseService::delete($id)` calls the repository's `delete()`, which soft-deletes, and
+`BaseService::list()` and `getOrFail()` do not return deleted records. The `NoteController` of the
+starter (`DELETE /note/{id}`) uses the same behaviour through the ActiveRecord `delete()`.
 
 ## Using Multiple Traits
 
@@ -375,30 +343,33 @@ echo $product->getUpdatedAt(); // "2024-01-15 10:30:47" (updated!)
 echo $product->getDeletedAt(); // null
 
 // SOFT DELETE
-$product->setDeletedAt(date('Y-m-d H:i:s'));
-$repository->save($product);
-
-echo $product->getCreatedAt(); // "2024-01-15 10:30:45"
-echo $product->getUpdatedAt(); // "2024-01-15 10:30:49" (updated by save)
-echo $product->getDeletedAt(); // "2024-01-15 10:30:49" (marked deleted)
+$repository->delete($product->getId());
+$repository->get($product->getId()); // null: the row stays, with deleted_at set
 ```
+
+The timestamps shown are read back from the database (`$repository->get()`): the database sets them,
+not `save()`.
 
 ## Database Setup
 
 ### Migration Example
 
-Create database columns for timestamp fields:
+The database sets the timestamps, so the columns need their defaults (MySQL, as in the starter's
+`db/migrations/up/00001-create-table-examples.sql`):
 
 ```sql
 CREATE TABLE products (
     id INT AUTO_INCREMENT PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     price DECIMAL(10,2),
-    created_at DATETIME NULL,
-    updated_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     deleted_at DATETIME NULL
 );
 ```
+
+PostgreSQL and SQLite have no `ON UPDATE`: the starter's dialects use a trigger for `updated_at`
+(`.db-dialects/postgres` and `.db-dialects/sqlite`).
 
 ### Using Code Generator
 
@@ -417,30 +388,6 @@ class Product
     use OaUpdatedAt;
     // Other fields...
 }
-```
-
-### Database Triggers (Alternative)
-
-You can also use database triggers instead of application-level timestamps:
-
-```sql
-CREATE TRIGGER products_before_insert
-BEFORE INSERT ON products
-FOR EACH ROW
-SET NEW.created_at = CURRENT_TIMESTAMP,
-    NEW.updated_at = CURRENT_TIMESTAMP;
-
-CREATE TRIGGER products_before_update
-BEFORE UPDATE ON products
-FOR EACH ROW
-SET NEW.updated_at = CURRENT_TIMESTAMP;
-```
-
-**Note**: When using database triggers, set `syncWithDb: true` in the FieldAttribute:
-
-```php
-#[FieldAttribute(fieldName: "created_at", syncWithDb: true)]
-protected string|null $createdAt = null;
 ```
 
 ## Custom Timestamp Fields
@@ -466,25 +413,16 @@ trait CustomCreatedAt
 
 ### Custom Timestamp Format
 
-Override getters/setters for custom formats:
+Declare the getter in the model: a method of the class replaces the trait's.
 
 ```php
-trait CustomCreatedAt
+class Product
 {
     use OaCreatedAt;
 
     public function getCreatedAt(): ?string
     {
-        $timestamp = parent::getCreatedAt();
-        return $timestamp ? date('c', strtotime($timestamp)) : null; // ISO 8601
-    }
-
-    public function setCreatedAt(?string $value): static
-    {
-        if ($value) {
-            $value = date('Y-m-d H:i:s', strtotime($value));
-        }
-        return parent::setCreatedAt($value);
+        return $this->createdAt ? date('c', strtotime($this->createdAt)) : null; // ISO 8601
     }
 }
 ```
@@ -564,49 +502,29 @@ class Product
 ### 2. Use OaDeletedAt for Audit Trail
 
 ```php
-// Good - Keep deleted records for audit
+// Keep deleted records for audit: with OaDeletedAt, $repository->delete($id) only sets deleted_at
 class Order
 {
     use OaDeletedAt;
 }
-
-// Bad - Permanent deletion loses data
-$repository->delete($id);
 ```
 
-### 3. Filter Soft-Deleted Records
+The queries skip the deleted rows on their own; there is no `deleted_at IS NULL` filter to write.
 
-```php
-// Good - Exclude deleted records by default
-public function list($page, $size): array
-{
-    return $this->repository->list(
-        page: $page,
-        size: $size,
-        filter: [['deleted_at IS NULL', []]]
-    );
-}
-
-// Bad - Returns deleted records
-public function list($page, $size): array
-{
-    return $this->repository->list($page, $size);
-}
-```
-
-### 4. Set Nullable Constraints
+### 3. Give the Timestamp Columns Their Defaults
 
 ```sql
--- Good - Allow NULL for optional timestamps
-created_at DATETIME NULL,
-updated_at DATETIME NULL,
+-- Good - the database sets them
+created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
 deleted_at DATETIME NULL
 
--- Bad - NOT NULL requires manual management
-created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+-- Bad - the ORM does not write them (syncWithDb: false), so they stay NULL
+created_at DATETIME NULL,
+updated_at DATETIME NULL
 ```
 
-### 5. Combine with ActiveRecord
+### 4. Combine with ActiveRecord
 
 ```php
 class Product
@@ -615,19 +533,13 @@ class Product
     use OaCreatedAt;
     use OaUpdatedAt;
     use OaDeletedAt;
-
-    // Custom query for non-deleted records
-    public static function findActive(): ?array
-    {
-        $query = Query::getInstance()
-            ->table(self::$repository->getMapper()->getTable())
-            ->where('deleted_at IS NULL');
-        return self::query($query);
-    }
 }
+
+Product::all();          // non-deleted records only
+Product::get($id)?->delete(); // soft delete
 ```
 
-### 6. Document Timestamp Behavior
+### 5. Document Timestamp Behavior
 
 ```php
 /**
@@ -652,29 +564,15 @@ class Product
 
 **Problem**: `updated_at` not changing on save
 
-**Solution**: Ensure `syncWithDb: false` in FieldAttribute:
-
-```php
-#[FieldAttribute(fieldName: "updated_at", syncWithDb: false)]
-```
-
-### OpenAPI Generation Error
-
-**Problem**: Error when running `php gluo openapi` on traits
-
-**Solution**: This is expected if traits are not used in any model. The error only occurs when traits exist but aren't used. Once you use a trait in a model, OpenAPI generation works correctly.
+**Solution**: The database sets `updated_at`. Check the column has `ON UPDATE CURRENT_TIMESTAMP`
+(MySQL) or the update trigger (PostgreSQL, SQLite).
 
 ### Timezone Issues
 
 **Problem**: Timestamps in wrong timezone
 
-**Solution**: Set timezone in `config/<env>/02-security.php`:
-
-```php
-return [
-    'timezone' => fn() => date_default_timezone_set('UTC')
-];
-```
+**Solution**: The database writes them, in its own timezone. The starter sets the container's
+timezone (`ENV TZ` in `docker/Dockerfile`) from the installer's *Timezone* answer.
 
 ### NULL Timestamps
 

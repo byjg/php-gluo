@@ -43,10 +43,10 @@ CREATE TABLE `users_property` (
 
 ## Model Mapping
 
-Models live in `src/Model` and already extend the AuthUser abstractions:
+Models live in `src/Model` and already extend the AuthUser abstractions through gluo-core:
 
-- `RestReferenceArchitecture\Model\User` extends `ByJG\Authenticate\Model\UserModel`. It uses `FieldUuidAttribute` and OpenAPI attributes to sync the schema.
-- `RestReferenceArchitecture\Model\UserProperties` extends `ByJG\Authenticate\Model\UserPropertiesModel`.
+- `RestReferenceArchitecture\Model\User` extends `ByJG\Gluo\Model\BaseUser`, which extends `ByJG\Authenticate\Model\UserModel`. It uses `FieldUuidAttribute` and OpenAPI attributes to sync the schema.
+- `RestReferenceArchitecture\Model\UserProperties` extends `ByJG\Gluo\Model\BaseUserProperties`, which extends `ByJG\Authenticate\Model\UserPropertiesModel`.
 
 To customize fields, either modify these models or create your own classes and update the container bindings described below.
 

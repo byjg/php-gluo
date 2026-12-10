@@ -5,12 +5,13 @@ title: Attributes Reference
 
 # Attributes System
 
-Attributes (also known as PHP 8 Attributes or Annotations) provide a powerful way to add metadata and behavior to your REST API methods. This reference architecture includes two custom attributes that integrate with the ByJG RestServer framework.
+Attributes (also known as PHP 8 Attributes or Annotations) provide a powerful way to add metadata and behavior to your REST API methods. byjg/gluo-core includes three attributes that integrate with the ByJG RestServer framework: `ValidateRequest`, `RequireRole` and `RequireAuthenticated`.
 
 ## Table of Contents
 
 - [Overview](#overview)
 - [ValidateRequest Attribute](#validaterequest-attribute)
+- [RequireAuthenticated Attribute](#requireauthenticated-attribute)
 - [RequireRole Attribute](#requirerole-attribute)
 - [Combining Attributes](#combining-attributes)
 - [Creating Custom Attributes](#creating-custom-attributes)
@@ -199,7 +200,7 @@ The attribute validates:
 
 - **Required fields**: Ensures all required properties are present
 - **Data types**: Verifies types match the schema (string, integer, boolean, etc.)
-- **Format constraints**: Validates formats like email, date-time, uuid
+- **Length and pattern**: `minLength`, `maxLength`, `pattern`, `minimum`, `maximum` (the `format` keyword, such as email or date-time, is not checked)
 - **Enums**: Checks values against allowed enum values
 - **Nested objects**: Recursively validates nested structures
 - **Arrays**: Validates array items against schema
@@ -216,6 +217,43 @@ If validation fails, the client receives a 400 error:
     }
 }
 ```
+
+## RequireAuthenticated Attribute
+
+The `RequireAuthenticated` attribute protects an endpoint that any logged-in user may call, whatever
+their role.
+
+### Location
+
+`ByJG\Gluo\Attribute\RequireAuthenticated` (byjg/gluo-core)
+
+### Usage
+
+```php
+use ByJG\Gluo\Attribute\RequireAuthenticated;
+
+#[OA\Get(path: "/sampleprotected/ping", security: [["jwt-token" => []]], tags: ["Sample"])]
+#[RequireAuthenticated]
+public function getPing(HttpResponse $response, HttpRequest $request): void
+{
+    $response->write(['result' => 'pong']);
+}
+```
+
+### How It Works
+
+1. **Token check**: `JwtMiddleware` has already parsed the `Authorization: Bearer <token>` header. When
+   it did not succeed (no header, expired or invalid token), the attribute throws `Error401Exception`
+   with the middleware's message, or `Authentication required`.
+2. **User context**: on success it stores the request in `JwtContext`, so the method can read the user
+   with `JwtContext::getUserId()`, `getName()`, `getRole()` or `getUser()`.
+
+It takes no parameters. It does not check the role: use `RequireRole` for that (which also requires
+a valid token, so the two are not combined).
+
+With `JWT_VERIFY_TOKEN_HASH=true`, both attributes also reject a token that is not the last one issued
+to the user (`401 Token has been revoked`); see
+[Revoke Tokens](../guides/jwt-advanced.md#5-revoke-tokens-optional).
 
 ## RequireRole Attribute
 
@@ -339,10 +377,9 @@ Attributes can be combined to create powerful authorization and validation chain
 
 ### Execution Order
 
-Attributes execute in this order:
-1. Authentication checks (`RequireAuthenticated`, `RequireRole`)
-2. Request validation (`ValidateRequest`)
-3. Your method logic
+Attributes execute in the order they are declared on the method, then your method runs.
+Declare the authentication checks (`RequireAuthenticated`, `RequireRole`) before `ValidateRequest`,
+so an unauthenticated request gets 401/403 before its body is validated.
 
 ### Example: Admin-Only with Validation
 

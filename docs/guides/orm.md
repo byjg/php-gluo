@@ -47,6 +47,7 @@ Repositories extend `ByJG\Gluo\Repository\BaseRepository`. Inject `ByJG\AnyDatas
 namespace RestReferenceArchitecture\Repository;
 
 use ByJG\AnyDataset\Db\DatabaseExecutor;
+use ByJG\Gluo\Repository\BaseRepository;
 use ByJG\MicroOrm\Repository;
 use RestReferenceArchitecture\Model\Project;
 
@@ -65,7 +66,7 @@ class ProjectRepository extends BaseRepository
 $project = $repository->get($id);
 $list  = $repository->list(page: 0, size: 20);
 $model = $repository->model();          // New instance of mapped entity
-$repo  = $repository->getRepository();  // Direct access to ByJG\Repository
+$repo  = $repository->getRepository();  // Direct access to ByJG\MicroOrm\Repository
 $mapper = $repository->getMapper();     // Underlying Mapper instance
 ```
 
@@ -233,7 +234,7 @@ body_length int generated always as (char_length(body)) virtual
 ```
 
 ```php title="src/Model/Note.php"
-#[OA\Property(type: "integer", format: "int32", nullable: true)]
+#[OA\Property(type: "integer", format: "int32", readOnly: true, nullable: true)]
 #[FieldAttribute(fieldName: "body_length", syncWithDb: false)]
 protected int|null $bodyLength = null;
 ```
@@ -249,7 +250,7 @@ The `FieldAttribute(syncWithDb: false)` only keeps it out of writes; the value c
 the getter, not from a column:
 
 ```php title="src/Model/Note.php"
-#[OA\Property(type: "integer", format: "int32", nullable: true)]
+#[OA\Property(type: "integer", format: "int32", readOnly: true, nullable: true)]
 #[FieldAttribute(fieldName: "created_at", syncWithDb: false)]
 protected int|null $days = null;
 

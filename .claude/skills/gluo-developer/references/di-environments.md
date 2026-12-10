@@ -11,10 +11,11 @@ config/
 │   ├── 04-repositories.php
 │   ├── 05-services.php
 │   ├── 06-external.php
-│   └── 07-controllers.php
+│   ├── 07-controllers.php
+│   └── credentials.env
 ├── test/                   # test environment (inherits from dev)
-│   ├── 01-infrastructure.php
-│   └── ...
+│   ├── 06-external.php
+│   └── credentials.env
 ├── staging/                # staging environment (inherits from dev)
 │   └── ...
 ├── prod/                   # prod environment (inherits from staging)

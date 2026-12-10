@@ -1,6 +1,4 @@
 {
-  "git_user_name": "Your Name",
-  "git_user_email": "your.email@example.com",
   "php_version": "8.4",
   "namespace": "MyRest",
   "composer_name": "me/myrest",

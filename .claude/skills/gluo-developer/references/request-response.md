@@ -61,7 +61,8 @@ is sufficient.
 
 The output processors are fixed when the routes are compiled, not in `03-api.php`.
 `BaseScripts::getOpenApiRouteList()` (byjg/gluo-core) sets `JsonCleanOutputProcessor` as the
-default; to change it (a default, or a processor for one route or content type), override it
+default. The default only applies to a route whose `responses.200` declares no `content`; a route
+that declares `application/json` gets `JsonOutputProcessor`. To change it (a default, or a processor for one route or content type), override it
 in the project's `builder/Scripts.php` and rerun `php gluo openapi`:
 
 ```php
@@ -73,8 +74,9 @@ protected function getOpenApiRouteList(string $openApiPath): RouteListInterface
 ```
 
 `JsonCleanOutputProcessor` is `JsonOutputProcessor` with `buildNull = false` — it strips null
-values from the JSON output automatically (you don't need to call `withDoNotParseNullValues()`
-on `Serialize` first).
+values from the JSON output. `JsonOutputProcessor` keeps them: on a route that declares JSON
+content, nulls are written unless you strip them (`Serialize::...->withDoNotParseNullValues()`)
+or map `application/json` to `JsonCleanOutputProcessor` with `withOutputProcessorForMimeType()`.
 
 ---
 
@@ -206,7 +208,7 @@ the route's `responses.200.content` — what you document is what clients can ac
 
 | Accept header | Output processor | Content-Type returned |
 |---|---|---|
-| `application/json` or `*/*` | `JsonCleanOutputProcessor` (default) | `application/json` |
+| `application/json` or `*/*` | `JsonOutputProcessor` | `application/json` |
 | `application/xml` or `text/xml` | `XmlOutputProcessor` | `application/xml` |
 | `text/csv` | `CsvOutputProcessor` | `text/csv` |
 | `text/html` | `HtmlOutputProcessor` | `text/html` |
@@ -214,8 +216,9 @@ the route's `responses.200.content` — what you document is what clients can ac
 
 **YAML is not a supported output format.** There is no YAML output processor.
 
-If a client sends `Accept: application/yaml`, the framework throws `OperationIdInvalidException`.
-Only advertise formats you support in your OpenAPI response attributes.
+A route that documents one content type always answers with that processor, whatever the
+`Accept`. On a route that documents several, an `Accept` with no output processor
+(`application/yaml`, say) is answered `406`. Only advertise formats you support in your OpenAPI response attributes.
 
 ### Documenting multiple output formats for one endpoint
 

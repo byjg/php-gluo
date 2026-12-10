@@ -28,7 +28,7 @@ graph LR;
   byjg/restserver[<a href='https://opensource.byjg.com/docs/php/restserver' style='text-decoration:none'>byjg/restserver🔗</a>];
   byjg/swagger-test[<a href='https://opensource.byjg.com/docs/php/swagger-test' style='text-decoration:none'>byjg/swagger-test🔗</a>];
   byjg/migration[<a href='https://opensource.byjg.com/docs/php/migration' style='text-decoration:none'>byjg/migration🔗</a>];
-  byjg/jinja-php[<a href='https://opensource.byjg.com/docs/php/jinja-php' style='text-decoration:none'>byjg/jinja-php🔗</a>];
+  byjg/jinja-php[<a href='https://opensource.byjg.com/docs/php/jinja' style='text-decoration:none'>byjg/jinja-php🔗</a>];
   byjg/cache-engine[<a href='https://opensource.byjg.com/docs/php/cache-engine' style='text-decoration:none'>byjg/cache-engine🔗</a>];
   byjg/serializer[<a href='https://opensource.byjg.com/docs/php/serializer' style='text-decoration:none'>byjg/serializer🔗</a>];
   byjg/anydataset[<a href='https://opensource.byjg.com/docs/php/anydataset' style='text-decoration:none'>byjg/anydataset🔗</a>];
@@ -53,6 +53,7 @@ graph LR;
   byjg/gluo-core o--o byjg/jinja-php;
   byjg/gluo-core o--o byjg/cache-engine;
   byjg/gluo-core o--o byjg/serializer;
+  byjg/gluo-core o--o byjg/scriptify;
 
   byjg/anydataset-db o--o byjg/anydataset;
   byjg/anydataset-db o--o byjg/uri;
@@ -72,6 +73,7 @@ graph LR;
   byjg/mailwrapper o--o byjg/webrequest;
 
   byjg/webrequest o--o byjg/uri;
+  byjg/webrequest o--o byjg/serializer;
 
   byjg/restserver o--o byjg/cache-engine;
   byjg/restserver o--o byjg/jwt-wrapper;
@@ -119,6 +121,7 @@ The core binds these byjg components together:
 - **byjg/jinja-php** - Lightweight PHP implementation of the Jinja2 template engine (powers the code generator templates)
 - **byjg/cache-engine** - PSR-6 and PSR-16 cache implementation
 - **byjg/serializer** - Serialization utilities for JSON, XML, and YAML
+- **byjg/scriptify** - The launcher of the project commands and the terminal (also required by the starter)
 
 ### Core Infrastructure Components
 
@@ -144,6 +147,8 @@ These are the foundational components used by multiple dependencies:
 The project also depends on several external packages:
 
 - **zircote/swagger-php** - Generate interactive documentation for RESTful APIs using PHP attributes
+- **nikic/fast-route** - The router byjg/restserver dispatches with
+- **laravel/serializable-closure** - Used by byjg/config to cache the container
 - Various PSR interfaces (PSR-3, PSR-6, PSR-7, PSR-11, PSR-16, PSR-18)
 - **symfony/** components (yaml, console, etc.)
 - **firebase/php-jwt** - JWT implementation

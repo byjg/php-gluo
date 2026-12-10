@@ -51,7 +51,7 @@ The `JwtContext` class provides methods for creating tokens and extracting user 
 JwtContext::createUserMetadata(UserModel|string $user, string $password = ""): ?UserToken
 
 // Create JWT token with custom data
-JwtContext::createToken(array $properties): string
+JwtContext::createToken(array $properties = []): mixed   // the token string; valid for 7 days
 
 // Store the request (called automatically by RequireAuthenticated/RequireRole)
 JwtContext::setRequest(HttpRequest $request): void
@@ -158,21 +158,29 @@ subclass `JwtContext` and override `customTokenFields()` (see
 
 ```json
 {
-    "userid": "550e8400-e29b-41d4-a716-446655440000",
-    "name": "John Doe",
-    "role": "admin",
     "iat": 1704067200,
-    "exp": 1704672000
+    "jti": "kO3f0Yq0lC2rT6m7d8N9x1A2b3C4d5E6f7G8h9I0j1k=",
+    "iss": "localhost",
+    "nbf": 1704067200,
+    "exp": 1704070800,
+    "data": {
+        "userid": "550e8400-e29b-41d4-a716-446655440000",
+        "name": "John Doe",
+        "role": "admin"
+    }
 }
 ```
 
 ### Token Components
 
-- **`userid`**: Unique user identifier (UUID)
-- **`name`**: User's display name
-- **`role`**: User's role (admin/user)
-- **`iat`**: Issued At timestamp
-- **`exp`**: Expiration timestamp
+- **`data.userid`**: Unique user identifier (UUID)
+- **`data.name`**: User's display name
+- **`data.role`**: User's role (admin/user)
+- **`iat`** / **`nbf`**: Issued At / Not Before timestamps
+- **`exp`**: Expiration timestamp (`iat` + `tokenExpiry()`, 3600 seconds by default)
+- **`iss`**: Issuer (`API_SERVER`)
+
+The user claims are under `data`; the `JwtContext` getters read them from there.
 
 ## Custom JWT Claims
 
@@ -624,43 +632,32 @@ $adminToken = CustomJwtContext::createToken($metadata, 60 * 60);
 $financialToken = CustomJwtContext::createToken($metadata, 60 * 15);
 ```
 
-### 5. Implement Token Blacklist (Optional)
+### 5. Revoke Tokens (Optional)
 
-For logout or compromised tokens:
+By default a token is valid until it expires: a JWT carries its own proof, so `RequireAuthenticated` and
+`RequireRole` check only its signature and expiry, and logging in again does not invalidate the earlier
+token. To revoke tokens, turn on `JWT_VERIFY_TOKEN_HASH` in the environment's `credentials.env`:
 
-```php
-class TokenBlacklist
-{
-    protected CacheInterface $cache;
-
-    public function blacklist(string $token, int $expirationTime): void
-    {
-        // Store token in cache until it would expire anyway
-        $this->cache->set("blacklist:{$token}", true, $expirationTime);
-    }
-
-    public function isBlacklisted(string $token): bool
-    {
-        return $this->cache->has("blacklist:{$token}");
-    }
-}
-
-// Custom authentication attribute
-class RequireValidToken extends RequireAuthenticated
-{
-    public function processBefore(HttpResponse $response, HttpRequest $request): void
-    {
-        parent::processBefore($response, $request);
-
-        $token = $this->extractToken($request);
-        $blacklist = Config::get(TokenBlacklist::class);
-
-        if ($blacklist->isBlacklisted($token)) {
-            throw new Error401Exception('Token has been revoked');
-        }
-    }
-}
+```text
+JWT_VERIFY_TOKEN_HASH=true
 ```
+
+At every login and refresh, `UsersService` stores `sha1()` of the new token in the user's `TOKEN_HASH`
+property. With the key on, both attributes also load the user and accept the token only if its hash
+matches, otherwise they answer `401 Token has been revoked`. So:
+
+- **Only the last token issued to a user is valid.** A new login or a refresh revokes the previous token;
+  logging in on a second device logs the first one out.
+- **Logout** is clearing the property:
+
+  ```php
+  $usersService = Config::get(UsersService::class);
+  $user = $usersService->getById(JwtContext::getUserId());
+  $user->set(JwtContext::TOKEN_HASH_PROPERTY, null);
+  $usersService->save($user);
+  ```
+
+- **It costs one user read per authenticated request**, which a stateless token avoids.
 
 ### 6. Rotate Tokens Regularly
 

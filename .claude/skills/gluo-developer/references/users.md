@@ -69,7 +69,7 @@ need to be indexed or have a DB-level type constraint:
 ```php
 // Set when you already have the user object loaded
 $user = $svc->getById($userId);
-$user->set('last_ip', $request->getServerParam('REMOTE_ADDR'));
+$user->set('last_ip', $request->getRequestIp());
 $user->set('onboarding_complete', '1');
 $svc->save($user);
 
@@ -292,6 +292,8 @@ $svc->removeProperty($userid, 'key', null);
 2. `JwtContext::createUserMetadata()` calls `UsersService::createAuthToken()`
 3. Credentials validated — password hash compared against stored hash
 4. JWT issued with configured fields + optional `updateTokenInfo`
-5. Token hash stored as user property `TOKEN_HASH` for invalidation support
+5. `sha1()` of the token stored as user property `TOKEN_HASH`. It is checked only with
+   `JWT_VERIFY_TOKEN_HASH=true` (then only the last token is valid; clearing the property logs the user out);
+   otherwise a token is valid until it expires
 6. Returns `{token, data: {userid, name, role, ...}}`
 7. Subsequent requests: `Authorization: Bearer <token>` → `JwtMiddleware` validates + stores claims

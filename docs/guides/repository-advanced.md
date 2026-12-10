@@ -65,6 +65,7 @@ $model = $repository->model();
 namespace RestReferenceArchitecture\Repository;
 
 use ByJG\AnyDataset\Db\DatabaseExecutor;
+use ByJG\Gluo\Repository\BaseRepository;
 use ByJG\MicroOrm\Repository;
 use RestReferenceArchitecture\Model\Project;
 
@@ -208,11 +209,11 @@ $query = $repository->listQuery(
 #### Example: Filtering
 
 ```php
-// Filter format: [field_expression, value]
+// Filter format: [condition, params]
 $filter = [
-    ['name = [[name]]', ['name' => 'John']],
-    ['age > [[min_age]]', ['min_age' => 18]],
-    ['status = [[status]]', ['status' => 'active']]
+    ['name = :name', ['name' => 'John']],
+    ['age > :min_age', ['min_age' => 18]],
+    ['status = :status', ['status' => 'active']]
 ];
 
 $query = $repository->listQuery(
@@ -259,7 +260,7 @@ $userRoles = $repository->listGeneric(
     tableName: 'user_roles',
     fields: ['user_id', 'role_id', 'granted_at'],
     filter: [
-        ['user_id = [[uid]]', ['uid' => $userId]]
+        ['user_id = :uid', ['uid' => $userId]]
     ],
     orderBy: 'granted_at DESC'
 );
@@ -278,7 +279,7 @@ $statusCounts = $repository->listGeneric(
     tableName: 'orders',
     fields: ['status', 'COUNT(*) as count'],
     filter: [
-        ['created_at > [[date]]', ['date' => '2024-01-01']]
+        ['created_at > :date', ['date' => '2024-01-01']]
     ],
     orderBy: 'count DESC'
 );
@@ -294,7 +295,7 @@ use ByJG\MicroOrm\Query;
 // Complex query with joins
 $query = Query::getInstance()
     ->table('project', 'd')
-    ->join('user', 'u', 'd.user_id = u.id')
+    ->join('user', 'd.user_id = u.id', 'u')
     ->fields(['d.*', 'u.name as user_name'])
     ->where('d.status = :status', ['status' => 'active'])
     ->where('u.role = :role', ['role' => 'admin'])
@@ -308,10 +309,15 @@ $results = $repository->getByQuery($query);
 
 #### IN Clause
 
+An array is not expanded into a parameter: give each value its own placeholder, or use
+`Query::whereIn()` when you build the query yourself.
+
 ```php
 $filter = [
-    ['status IN (:statuses)', ['statuses' => ['active', 'pending']]]
+    ['status IN (:status1, :status2)', ['status1' => 'active', 'status2' => 'pending']]
 ];
+
+$query->whereIn('status', ['active', 'pending']);
 ```
 
 #### LIKE Search
@@ -396,6 +402,7 @@ The repository stays simple:
 
 ```php
 use ByJG\AnyDataset\Db\DatabaseExecutor;
+use ByJG\Gluo\Repository\BaseRepository;
 use ByJG\MicroOrm\Repository;
 
 class TaskRepository extends BaseRepository
@@ -636,7 +643,7 @@ public function listWithUser(): array
 {
     $query = Query::getInstance()
         ->table($this->repository->getMapper()->getTable(), 'd')
-        ->join('user', 'u', 'd.user_id = u.id')
+        ->join('user', 'd.user_id = u.id', 'u')
         ->fields([
             'd.*',
             'u.name as user_name',
@@ -726,7 +733,7 @@ use RestReferenceArchitecture\Model\Note;
 
 // Create
 $note = new Note();
-$note->setTaskUuid('550e8400-e29b-41d4-a716-446655440000');
+$note->setTaskId('550e8400-e29b-41d4-a716-446655440000');
 $note->setBody('Test');
 $note->save();
 
@@ -791,8 +798,8 @@ public function getWithChildren(int $parentId): array
         ->table($this->repository->getMapper()->getTable(), 'parent')
         ->join(
             $this->repository->getMapper()->getTable(),
-            'child',
-            'parent.id = child.parent_id'
+            'parent.id = child.parent_id',
+            'child'
         )
         ->where('parent.id = :id', ['id' => $parentId])
         ->fields(['parent.*', 'child.id as child_id', 'child.name as child_name']);
